@@ -1,0 +1,28 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "agent-memory-handoff"
+version = "0.1.0"
+description = "A local MCP server that gives coding agents a shared memory store."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = ["mcp==2.3.0"]
+
+[project.scripts]
+agent-memory = "agent_memory.cli:main"
+
+# test_docs.py checks files that are only in the repo.
+[tool.hatch.build.targets.sdist]
+only-include = ["src/agent_memory", "tests", "llms-install.md"]
+exclude = ["tests/test_docs.py"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/agent_memory"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
