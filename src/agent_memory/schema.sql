@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS entries (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_per_key
-  ON entries(scope, key, kind) WHERE status = 'active';
+  ON entries(scope, key) WHERE status = 'active';
 
 CREATE INDEX IF NOT EXISTS by_scope_updated
   ON entries(scope, updated_at DESC);
@@ -56,4 +56,4 @@ BEGIN
   SELECT RAISE(ABORT, 'history is append only');
 END;
 
-INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', '1');
+INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', '2');

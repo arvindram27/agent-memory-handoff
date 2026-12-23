@@ -68,14 +68,14 @@ def remember(
     with closing(store.connect()) as conn, store.transaction(conn):
         now = _timestamp()
         holder = conn.execute(
-            "SELECT id, title, body_hash FROM entries"
-            " WHERE scope = ? AND key = ? AND kind = ? AND status = 'active'",
-            (scope, key, kind),
+            "SELECT id, kind, title, body_hash FROM entries"
+            " WHERE scope = ? AND key = ? AND status = 'active'",
+            (scope, key),
         ).fetchone()
         old_id = holder[0] if holder else None
         if supersedes is not None:
-            _check_supersedes(conn, supersedes, old_id, scope, key, kind)
-        if holder and holder[1:] == (title, body_hash):
+            _check_supersedes(conn, supersedes, old_id, scope, key)
+        if holder and holder[1:] == (kind, title, body_hash):
             return _result(conn, "duplicate", old_id, scope, key, None)
 
         # The unique index allows one active row, so the old one steps down first.
@@ -342,7 +342,7 @@ def _hash_body(body):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def _check_supersedes(conn, supersedes, holder_id, scope, key, kind):
+def _check_supersedes(conn, supersedes, holder_id, scope, key):
     row = conn.execute("SELECT scope FROM entries WHERE id = ?", (supersedes,)).fetchone()
     if row and row[0] != scope:
         raise StoreError(f"Entry {supersedes} belongs to a different scope. Nothing was saved.")
@@ -352,7 +352,7 @@ def _check_supersedes(conn, supersedes, holder_id, scope, key, kind):
             if holder_id
             else "No active entry does. Leave supersedes out."
         )
-        raise StoreError(f"Entry {supersedes} does not hold {key} ({kind}). {fix}")
+        raise StoreError(f"Entry {supersedes} does not hold {key}. {fix}")
 
 
 def _add_event(conn, entry_id, action, actor, at, reason=None):

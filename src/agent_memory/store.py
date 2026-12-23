@@ -7,10 +7,11 @@ import sqlite3
 import subprocess
 import time
 from contextlib import contextmanager
+from itertools import pairwise
 from pathlib import Path
 from typing import NamedTuple
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 BUSY_SECONDS = 5
 SCHEMA = Path(__file__).with_name("schema.sql")
 
@@ -71,17 +72,72 @@ def transaction(conn):
 
 
 def migrate(conn):
-    """Refuse a store written by a newer version. Version 1 has nothing to migrate from."""
-    if not conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'"
-    ).fetchone():
+    """Refuse a store written by a newer version, and bring an older one up to date."""
+    version = _version(conn)
+    if version is None or version == SCHEMA_VERSION:
         return
-    row = conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
-    if row and int(row[0]) > SCHEMA_VERSION:
+    if version > SCHEMA_VERSION:
         raise StoreError(
-            f"The memory store has schema version {row[0]}, but this agent-memory only "
+            f"The memory store has schema version {version}, but this agent-memory only "
             f"supports up to {SCHEMA_VERSION}. Upgrade agent-memory."
         )
+    with transaction(conn):
+        # Read it again under the lock. Another process may have migrated the store by now.
+        if _version(conn) == 1:
+            _migrate_to_2(conn)
+
+
+def _version(conn):
+    """The version of the store, or None when there is nothing in it yet."""
+    tables = {name for (name,) in conn.execute("SELECT name FROM sqlite_master")}
+    row = None
+    if "meta" in tables:
+        row = conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
+    if row:
+        return int(row[0])
+    # schema.sql writes the version last, so a first start cut short leaves tables without one.
+    return 1 if "entries" in tables else None
+
+
+def _migrate_to_2(conn):
+    """Version 1 kept one active note per key and kind. Version 2 keeps one per key."""
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    conn.execute("DROP INDEX IF EXISTS one_active_per_key")
+    conflicts = conn.execute(
+        "SELECT scope, key FROM entries WHERE status = 'active'"
+        " GROUP BY scope, key HAVING count(*) > 1"
+    ).fetchall()
+    for scope, key in conflicts:
+        # The active notes and all their older versions become one chain, oldest first, which is
+        # what saving them one after another gives under the new rule. The newest stays active.
+        chain = conn.execute(
+            "WITH RECURSIVE chain(id) AS ("
+            " SELECT id FROM entries WHERE scope = ? AND key = ? AND status = 'active'"
+            " UNION SELECT e.supersedes FROM entries e JOIN chain ON e.id = chain.id"
+            " WHERE e.supersedes IS NOT NULL)"
+            " SELECT id, status FROM entries WHERE id IN (SELECT id FROM chain) ORDER BY id",
+            (scope, key),
+        ).fetchall()
+        for (older, status), (newer, _) in pairwise(chain):
+            conn.execute("UPDATE entries SET superseded_by = ? WHERE id = ?", (newer, older))
+            conn.execute("UPDATE entries SET supersedes = ? WHERE id = ?", (older, newer))
+            if status == "active":
+                conn.execute(
+                    "UPDATE entries SET status = 'superseded', updated_at = ? WHERE id = ?",
+                    (now, older),
+                )
+                conn.execute(
+                    "INSERT INTO entry_events (entry_id, action, actor, reason, at)"
+                    " VALUES (?, 'superseded', 'agent-memory',"
+                    " 'schema 2: one active note per key', ?)",
+                    (older, now),
+                )
+    # Same as in schema.sql, but here so that it commits together with the rows above.
+    conn.execute(
+        "CREATE UNIQUE INDEX one_active_per_key\n"
+        "  ON entries(scope, key) WHERE status = 'active'"
+    )
+    conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', '2')")
 
 
 def resolve_scope(cwd, requested="auto"):

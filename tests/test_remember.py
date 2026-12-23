@@ -111,9 +111,31 @@ def test_supersede_explicit(save):
     save()
     result = save(body="Hash the bytes.", supersedes=1)
     assert (result["status"], result["id"], result["superseded_id"]) == ("superseded", 2, 1)
-    # Another kind at the same key is its own entry, and the note counts both.
-    other = save(kind="gotcha")
-    assert (other["status"], other["note"]) == ("created", "2 active entries at this key")
+    # Another kind at the same key replaces it too, so its id is the one to name.
+    with pytest.raises(store.StoreError, match=f"does not hold {KEY}. Entry 2 does"):
+        save(kind="gotcha", supersedes=1)
+    other = save(kind="gotcha", supersedes=2)
+    assert (other["status"], other["superseded_id"]) == ("superseded", 2)
+    assert other["note"] == "1 active entry at this key"
+
+
+@pytest.mark.parametrize("kinds", [("decision", "fact"), ("fact", "decision")])
+def test_supersede_other_kind(save, kinds):
+    first, second = kinds
+    save(kind=first)
+    # The same title and body, so only the kind is new. That is a correction, not a duplicate.
+    result = save(kind=second)
+    assert (result["status"], result["id"], result["superseded_id"]) == ("superseded", 2, 1)
+    assert result["note"] == "1 active entry at this key"
+    assert entries() == [(1, "superseded", None, 2), (2, "active", 1, None)]
+    assert rows("SELECT kind FROM entries ORDER BY id") == [(first,), (second,)]
+    assert save(kind=second)["status"] == "duplicate"
+
+
+def test_two_keys_stay_active(save):
+    save()
+    assert save(key="sample-data-shop/ingest/other", kind="fact")["status"] == "created"
+    assert entries() == [(1, "active", None, None), (2, "active", None, None)]
 
 
 def test_supersede_wrong_id(save):

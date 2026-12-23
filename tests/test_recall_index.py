@@ -162,7 +162,7 @@ def test_no_query_recent(add, git_repo):
 
 def test_key_prefix_filter(add, git_repo):
     wanted = add("proj/ingest/dedup", age={"days": 9})
-    gotcha = add("proj/ingest/dedup", kind="gotcha", age={"days": 8})
+    gotcha = add("proj/ingest/dedup/windows", kind="gotcha", age={"days": 8})
     for n in range(16):
         add(f"proj/ingestion/t{n}")
     result = recall(git_repo, key_prefix=" Proj / Ingest/ ")

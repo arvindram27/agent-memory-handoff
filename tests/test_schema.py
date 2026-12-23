@@ -28,7 +28,7 @@ def test_migrate_twice(tmp_path, monkeypatch):
         conn.commit()
     with closing(store.connect()) as conn:
         assert conn.execute("SELECT key FROM entries").fetchall() == [("proj/mod/topic",)]
-        assert conn.execute("SELECT key, value FROM meta").fetchall() == [("schema_version", "1")]
+        assert conn.execute("SELECT key, value FROM meta").fetchall() == [("schema_version", "2")]
     assert path.is_file()
 
     # Only the path is computed here. The default store is never opened by a test.
@@ -41,10 +41,15 @@ def test_one_active_per_key():
         add_entry(conn)
         with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
             add_entry(conn)
+        # Another kind is no way around it.
+        with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+            add_entry(conn, kind="gotcha")
+        # The index covers active rows only, so history can pile up at one key.
         add_entry(conn, status="superseded")
-        add_entry(conn, kind="gotcha")
+        add_entry(conn, status="superseded")
+        add_entry(conn, status="retired")
         add_entry(conn, key="proj/mod/other")
-        assert conn.execute("SELECT count(*) FROM entries").fetchone() == (4,)
+        assert conn.execute("SELECT count(*) FROM entries").fetchone() == (5,)
 
 
 def test_delete_aborts():
@@ -113,9 +118,9 @@ def test_scope_no_git_binary(git_repo, tmp_path, monkeypatch):
 def test_schema_version_newer(memory_db):
     with closing(sqlite3.connect(memory_db)) as conn:
         conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-        conn.execute("INSERT INTO meta VALUES ('schema_version', '2')")
+        conn.execute("INSERT INTO meta VALUES ('schema_version', '3')")
         conn.commit()
     before = memory_db.read_bytes()
-    with pytest.raises(store.StoreError, match="schema version 2"):
+    with pytest.raises(store.StoreError, match="schema version 3"):
         store.connect()
     assert memory_db.read_bytes() == before
