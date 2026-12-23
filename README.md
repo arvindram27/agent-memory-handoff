@@ -271,6 +271,7 @@ needs 3.11.
 - **Two agents can still edit the same source file.** Only the notes are safe to write at once.
 - **Not a security boundary.** Anything running as you can read the database, so keep secrets out.
 - On Windows the tool sets no permissions, so who can read the database depends on the folder it is in.
+- macOS is untested: CI could not get a macOS machine for this release, so only Linux and Windows are proven.
 
 ## License
 
