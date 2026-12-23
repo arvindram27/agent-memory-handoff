@@ -240,8 +240,7 @@ path, so a new path looks like a new project, and so does a second clone. Nothin
 the folder back and the notes return, or pass the old scope to `recall`, such as
 `scope: "project:4f2a9c1b7e30"`. There is no `relink` command yet.
 
-`recall` prints the scope it used, so copy it into your handoff note before you move or clone the
-project.
+`recall` prints the scope it used, so copy it into `PLAN.md` before you move or clone the project.
 
 Outside a project folder the tool refuses rather than guessing which project a note belongs to.
 
