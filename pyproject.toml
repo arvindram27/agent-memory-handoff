@@ -12,6 +12,12 @@ license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = ["mcp==2.3.0"]
 
+[dependency-groups]
+dev = [
+  "pytest>=8",
+  "tomli>=2; python_version < '3.11'",
+]
+
 [project.scripts]
 agent-memory = "agent_memory.cli:main"
 

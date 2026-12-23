@@ -2,6 +2,7 @@
 
 A local MCP server that lets Claude Code, Codex and OpenCode read and write the same project notes.
 
+[![CI](https://github.com/arvindram27/agent-memory-handoff/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/arvindram27/agent-memory-handoff/actions/workflows/ci.yml)
 ![Python 3.10 or newer](https://img.shields.io/badge/python-3.10%2B-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/arvindram27/agent-memory-handoff/blob/main/LICENSE)
 [![PyPI version](https://img.shields.io/pypi/v/agent-memory-handoff)](https://pypi.org/project/agent-memory-handoff/)

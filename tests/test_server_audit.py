@@ -16,8 +16,9 @@ from pathlib import Path
 import pytest
 from test_safety import CHANGES, GIT, SHELL, SOURCE, WRITE, real
 
-# The console and command line helpers that a dependency loads at import.
-REVIEWED_LIBRARIES = {"kernel32", "shell32"}
+# The console and command line helpers that a dependency loads at import. None is Python opening
+# itself, which "import ctypes" does on Linux and macOS. It loads nothing new.
+REVIEWED_LIBRARIES = {None, "kernel32", "shell32"}
 TOOL_CALLS = 4
 
 RECORDER = """
@@ -36,6 +37,8 @@ def plain(value):
     return os.fspath(value) if isinstance(value, os.PathLike) else type(value).__name__
 
 def hook(name, args):
+    if name == "sqlite3.connect":
+        args = [os.fsdecode(args[0])]  # bytes on Python 3.10
     if not name.startswith(NOISE):
         os.write(log, (json.dumps([name, plain(args)]) + "\\n").encode())
 

@@ -6,13 +6,17 @@ import re
 import shutil
 import subprocess
 import sys
-import tomllib
 from types import SimpleNamespace
 
 import pytest
 
 from agent_memory import install
 from agent_memory.cli import main
+
+try:
+    import tomllib
+except ImportError:  # Python 3.10
+    import tomli as tomllib
 
 PROGRAM = shutil.which("agent-memory")
 ENTRY = "uvx --from agent-memory-handoff==0.1.0 agent-memory serve"
@@ -72,6 +76,11 @@ def fake(tmp_path, monkeypatch, capsys):
             (programs / name).write_text(f'#!/bin/sh\nexec "{sys.executable}" -B "{script}" "$@"\n')
             (programs / name).chmod(0o755)
     monkeypatch.setenv("PATH", str(programs))
+    # So that Python 3.10 runs these too. What it does without a TOML reader has its own checks.
+    monkeypatch.setattr(install, "tomllib", tomllib)
+    if tomllib.__name__ == "tomli":  # and the same for the command in its own process
+        (programs / "tomllib.py").write_text("from tomli import *\n")
+        monkeypatch.setenv("PYTHONPATH", str(programs))
     paths = SimpleNamespace(
         home=home, programs=programs, claude=home / ".claude.json",
         codex=home / ".codex" / "config.toml",

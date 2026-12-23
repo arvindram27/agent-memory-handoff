@@ -81,7 +81,8 @@ def _require_fts5(conn):
             raise
         raise StoreError(
             "This Python has an SQLite without FTS5, which agent-memory needs for search. "
-            "Nothing was changed. Use another Python, such as one installed by uv."
+            "Nothing was changed. Use another Python. Older uv builds for Linux lack it, so if uv "
+            "installed this one, update uv and reinstall its Python."
         ) from None
 
 

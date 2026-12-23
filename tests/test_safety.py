@@ -32,8 +32,13 @@ def plain(value):
         return [plain(item) for item in value]
     return os.fspath(value) if isinstance(value, os.PathLike) else type(value).__name__
 
+def hook(name, args):
+    if name == "sqlite3.connect":
+        args = [os.fsdecode(args[0])]  # bytes on Python 3.10
+    events.append((name, plain(args)))
+
 events = []
-sys.addaudithook(lambda name, args: events.append((name, plain(args))))
+sys.addaudithook(hook)
 
 from agent_memory import core
 
