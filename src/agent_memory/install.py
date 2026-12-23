@@ -1,4 +1,4 @@
-"""Put the agent-memory entry into the three clients, or refuse. Section 15 of build-plan.md.
+"""Put the agent-memory entry into the three clients, or refuse.
 
 Everything is worked out in memory first. A file is written only when the new text reads back as
 exactly the old settings plus our entry.

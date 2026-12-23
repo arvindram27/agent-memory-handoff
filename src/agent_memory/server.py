@@ -1,4 +1,4 @@
-"""The MCP surface. Section 8 of build-plan.md. Thin: the work is in core.py, and no SQL here."""
+"""The MCP surface. Thin: the work is in core.py, and no SQL here."""
 
 import inspect
 import os

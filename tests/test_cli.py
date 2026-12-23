@@ -42,13 +42,13 @@ def test_doctor_store(tmp_path, monkeypatch):
     forget(tmp_path, 2, scope="global")
     assert doctor() == (
         0,
-        [f"database: {db}", "schema version: 1", "active: 2", "superseded: 1", "retired: 1"]
+        [f"database: {db}", "schema version: 3", "active: 2", "superseded: 1", "retired: 1"]
         + clients,
         "",
     )
 
     with closing(sqlite3.connect(db)) as conn:
-        conn.execute("UPDATE meta SET value = '2'")
+        conn.execute("UPDATE meta SET value = '4'")
         conn.commit()
     code, _, errors = doctor()
-    assert code == 1 and errors.startswith("problem: The memory store has schema version 2")
+    assert code == 1 and errors.startswith("problem: The memory store has schema version 4")

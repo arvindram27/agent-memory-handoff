@@ -48,10 +48,14 @@ def _show_store():
                 "SELECT value FROM meta WHERE key = 'schema_version'"
             ).fetchone()
             counts = dict(conn.execute("SELECT status, count(*) FROM entries GROUP BY status"))
+            exposed = store.open_to_others(path)
     except store.StoreError as error:
         print(f"problem: {error}", file=sys.stderr)
         return 1
     print(f"schema version: {version}")
     for status in ("active", "superseded", "retired"):
         print(f"{status}: {counts.get(status, 0)}")
+    if exposed:
+        names = ", ".join(file.name for file in exposed)
+        print(f"warning: other accounts on this computer may be able to read the notes ({names})")
     return 0

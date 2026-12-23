@@ -6,17 +6,24 @@ import re
 import shutil
 import subprocess
 import sys
-import tomllib
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from agent_memory import install
+from agent_memory import __version__, install
 from agent_memory.cli import main
 
+try:
+    import tomllib
+except ImportError:  # Python 3.10
+    import tomli as tomllib
+
 PROGRAM = shutil.which("agent-memory")
-ENTRY = "uvx --from agent-memory-handoff==0.1.0 agent-memory serve"
-OLD = "agent-memory-handoff==0.0.9"
+ROOT = Path(__file__).resolve().parent.parent
+PIN = f"agent-memory-handoff=={__version__}"
+ENTRY = f"uvx --from {PIN} agent-memory serve"
+OLD = "agent-memory-handoff==0.1.0"  # the release before this one
 
 FAKE_CLAUDE = """
 import json, os, sys
@@ -72,6 +79,11 @@ def fake(tmp_path, monkeypatch, capsys):
             (programs / name).write_text(f'#!/bin/sh\nexec "{sys.executable}" -B "{script}" "$@"\n')
             (programs / name).chmod(0o755)
     monkeypatch.setenv("PATH", str(programs))
+    # So that Python 3.10 runs these too. What it does without a TOML reader has its own checks.
+    monkeypatch.setattr(install, "tomllib", tomllib)
+    if tomllib.__name__ == "tomli":  # and the same for the command in its own process
+        (programs / "tomllib.py").write_text("from tomli import *\n")
+        monkeypatch.setenv("PYTHONPATH", str(programs))
     paths = SimpleNamespace(
         home=home, programs=programs, claude=home / ".claude.json",
         codex=home / ".codex" / "config.toml",
@@ -104,6 +116,15 @@ def commands(fake, opencode):
         " ".join([codex["command"], *codex["args"]]),
         " ".join(entry["command"]),
     ]
+
+
+def test_one_version_everywhere():
+    """A release that misses a pin would install the version before it."""
+    for name in ("README.md", "llms-install.md"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert set(re.findall(r"agent-memory-handoff==([\w.]+)", text)) == {__version__}, name
+    project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert f'\nversion = "{__version__}"\n' in project
 
 
 def test_install_cold(fake, monkeypatch):
@@ -155,7 +176,7 @@ def test_refuse_unparsable(fake, monkeypatch):
 
 
 def test_refuse_foreign_entry(fake):
-    theirs = ["uvx", "--from", "agent-memory-handoff==0.1.0", "agent-memory", "serve", "--theirs"]
+    theirs = ["uvx", "--from", PIN, "agent-memory", "serve", "--theirs"]
     claude = {"mcpServers": {"agent-memory": {"command": "npx", "args": ["their-memory"]}}}
     codex = '[mcp_servers.agent-memory]\ncommand = "their-server"\nenv = { KEY = "secret-value" }\n'
     fake.fill(
@@ -174,7 +195,7 @@ def test_update_ours(fake):
     fake.run()
     new = fake.codex.read_bytes(), fake.opencode.read_bytes()
     for path in (fake.claude, fake.codex, fake.opencode):
-        path.write_bytes(path.read_bytes().replace(b"agent-memory-handoff==0.1.0", OLD.encode()))
+        path.write_bytes(path.read_bytes().replace(PIN.encode(), OLD.encode()))
     code, out = fake.run()
     assert code == 0 and out.count("updated in") == 3
     # Only the version moved: comments, order and line endings are as they were.

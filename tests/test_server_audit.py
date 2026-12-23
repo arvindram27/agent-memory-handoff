@@ -2,7 +2,7 @@
 
 What a green run does not show, beyond the limits listed in test_safety.py:
 - The hook cannot see inside compiled code. The SDK brings pydantic-core, cryptography, cffi,
-  rpds and pywin32. G7 also looked at the process from outside, which is a snapshot, not proof.
+  rpds and pywin32.
 - It holds for the pinned mcp version and the packages in uv.lock.
 """
 
@@ -14,10 +14,11 @@ import threading
 from pathlib import Path
 
 import pytest
-from test_safety import CHANGES, GIT, SHELL, SOURCE, WRITE, real
+from test_safety import CHANGES, GIT, SHELL, SOURCE, WRITE, own_chmod, real
 
-# The console and command line helpers that a dependency loads at import.
-REVIEWED_LIBRARIES = {"kernel32", "shell32"}
+# The console and command line helpers that a dependency loads at import. None is Python opening
+# itself, which "import ctypes" does on Linux and macOS. It loads nothing new.
+REVIEWED_LIBRARIES = {None, "kernel32", "shell32"}
 TOOL_CALLS = 4
 
 RECORDER = """
@@ -36,6 +37,8 @@ def plain(value):
     return os.fspath(value) if isinstance(value, os.PathLike) else type(value).__name__
 
 def hook(name, args):
+    if name == "sqlite3.connect":
+        args = [os.fsdecode(args[0])]  # bytes on Python 3.10
     if not name.startswith(NOISE):
         os.write(log, (json.dumps([name, plain(args)]) + "\\n").encode())
 
@@ -55,6 +58,7 @@ if outside != "-":
         if kwargs.get("id") is None:
             open(outside).close()
             open(outside + ".new", "w").close()
+            os.chmod(outside, 0o600)
             socket.socket().close()
             socket.getaddrinfo("localhost", None)
             subprocess.run(["git", "--version"], capture_output=True, stdin=subprocess.DEVNULL)
@@ -84,6 +88,8 @@ def violations(events, calls_from, roots, db):
         elif name.startswith(CHANGES):
             found.append(f"{name} {args}")
         elif name == "ctypes.dlopen" and args[0] not in REVIEWED_LIBRARIES:
+            found.append(f"{name} {args[0]}")
+        elif name == "os.chmod" and not own_chmod(args, db):
             found.append(f"{name} {args[0]}")
         elif name == "open":
             path, _, flags = args
@@ -168,6 +174,7 @@ def test_server_audit_positive_control(audit, tmp_path):
     assert violations(events, calls_from, roots, db) == [
         f"open {outside}",
         f"open {outside}.new",
+        f"os.chmod {outside}",
         "socket.__new__",
         "socket.getaddrinfo",
         "git --version",

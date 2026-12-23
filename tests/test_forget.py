@@ -66,7 +66,7 @@ def test_retire(save, git_repo, tmp_path):
     # A global note can be retired from outside a repo.
     assert forget(tmp_path, shared, scope="global")["status"] == "retired"
 
-    # The description the agent sees. The server registers this docstring in G7.
+    # The description the agent sees. The server registers this docstring.
     assert inspect.getdoc(forget).strip() == DESCRIPTION
 
 

@@ -21,7 +21,7 @@ from agent_memory import __version__, core, store
 COMMAND = shutil.which("agent-memory")
 KEY = "sample-data-shop/ingest/dedup"
 
-# Section 8.4 of build-plan.md, with the changes recorded in PLAN.md.
+# What an agent is told about each tool. A change here changes how agents use it.
 DESCRIPTIONS = {
     "remember": """\
 Save one durable note about this project. Use it when a decision is made, a gotcha costs
@@ -187,7 +187,7 @@ def test_concurrent_writers(connect, tmp_path, monkeypatch):
     # Whether the race below ever hits the lock depends on the SQLite version, so fake it first.
     locked = "database is locked"
     result, attempts, _ = open_store(monkeypatch, tmp_path / "clears.db", locked, failures=3)
-    assert (result, attempts) == ("1", 4)
+    assert (result, attempts) == ("3", 4)
     result, attempts, waited = open_store(monkeypatch, tmp_path / "stuck.db", locked, failures=9999)
     assert result == locked and attempts > 1 and 5 <= waited < 5.5
     other = "disk I/O error"
