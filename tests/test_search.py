@@ -48,9 +48,8 @@ def test_whole_words_and_beginnings(add, find):
     # The middle or the end of a word no longer matches. README says so.
     for query in ("gres", "ration", "duplication", "name"):
         assert find(query) == [], query
-    # A key is searched too, and a word with punctuation inside is a phrase.
-    assert find("dedup/hash") == find("p/a/dedup-hash") == [note]
-    assert find("hash/dedup") == []
+    # A key is searched too.
+    assert find("hash") == find("p/a/dedup-hash") == [note]
     # Two letters match a whole word only.
     assert find("po") == []
 
@@ -59,6 +58,54 @@ def test_exact_word_beats_beginning(add, find):
     exact = add("Pool size", key="p/a/one")
     longer = add("Poolside chairs", key="p/a/two")
     assert find("pool") == [exact, longer]
+
+
+def test_punctuated_words(add, find):
+    """The parts count on their own, or a stray "un" would hide the note."""
+    apart = add("README edits are not committed yet", key="p/a/one")
+    assert find("un-committed") == [apart]
+    assert find("are there changes left un-committed?") == [apart]
+    # The parts side by side, in that order, are still the better match.
+    together = add("Three files un-committed", key="p/a/two")
+    add("Committed to the UN", key="p/a/three")
+    for n in range(6):
+        add(f"Filler {n}", key=f"p/filler/n{n}")
+    assert find("un-committed")[0] == together
+    assert len(find("un-committed")) == 3
+
+
+def test_junk_word(add, find):
+    note = add("README edits are not committed yet")
+    for query in ("committed qqxz", "qqxz committed", "qqxz-committed", "qqxz/zzyx committed"):
+        assert find(query) == [note], query
+    assert find("qqxz") == []
+
+
+def test_no_beginnings_in_keys(add, find):
+    note = add("Storage", key="p/a/postgresql")
+    assert find("postgresql") == [note]
+    assert find("postgres") == []
+
+
+def test_key_only_match_comes_last(add, find):
+    # On bm25 alone the short note with the word in its key wins, so this needs its own rule.
+    in_key = add("One", "Short.", key="zebra/zebra/zebra")
+    in_body = add("Two", "The zebra is named once. " + "Many other words follow. " * 40,
+                  key="p/a/two")
+    in_title = add("Zebra", key="p/a/three")
+    newer_key = add("Four", "Short.", key="zebra/a/four")
+    for n in range(8):
+        add(f"Filler {n}", key=f"p/filler/n{n}")
+    assert find("zebra") == [in_title, in_body, in_key, newer_key]
+
+
+def test_project_name_in_every_key(add, find):
+    """Stemming makes agents match agent-memory/, so those notes are found, but come last."""
+    first = add("A parallel run stopped", "Two agents were cut off.", key="agent-memory/log/run")
+    for n in range(8):
+        add(f"Filler {n}", key=f"agent-memory/filler/n{n}")
+    assert find("agents")[0] == first
+    assert find("parallel agents")[0] == first
 
 
 def test_stopwords(add, find):
@@ -116,11 +163,12 @@ def test_unicode(add, find):
 
 
 def test_query_syntax_is_text(add, find):
-    note = add("Zebra", key="p/a/zebra")
+    # In the body, so that title:zebra finds it only if the title: part is not a column filter.
+    note = add("One", "zebra", key="p/a/one")
     for query in ('zebra"', '"zebra', "zebra*", "(zebra", "^zebra", "-zebra", "zebra\0", "zebra \ud800",
-                  "zebra 🎉🎉", "zebra AND", "NOT zebra"):
+                  "zebra 🎉🎉", "zebra AND", "NOT zebra", "title:zebra"):
         assert find(query) == [note], query
-    for query in ("title:zebra", "***", '"', '""', "🎉🎉", "\0", "NEAR(a b)", "'; DROP TABLE entries"):
+    for query in ("***", '"', '""', "🎉🎉", "\0", "NEAR(a b)", "'; DROP TABLE entries"):
         assert find(query) == [], query
     assert find("zebra " + " ".join(f"word{n}" for n in range(3000))) == [note]
 

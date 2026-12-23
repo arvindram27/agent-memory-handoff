@@ -133,7 +133,7 @@ def test_rank_title_beats_body(add, git_repo):
     body = add("proj/a/two", body="Now we dedup.", age={"days": 1})
     for n in range(6):
         add(f"proj/none/t{n}")
-    assert ids(recall(git_repo, query="DEDUP")) == [title, key, body]
+    assert ids(recall(git_repo, query="DEDUP")) == [title, body, key]
     # Scores add up across terms. One-letter terms are dropped, a blank query is no query.
     assert ids(recall(git_repo, query="dedup two x"))[0] == body
     assert recall(git_repo, query="x")["lines"] == []

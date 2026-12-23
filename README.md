@@ -242,8 +242,8 @@ needs 3.11.
 - **Nothing is automatic.** If an agent does not call `remember`, nothing is saved.
 - **Search is by keyword.** It matches whole words and the beginnings of words, and ignores common
   words such as "the" and "what". It knows no synonyms, so a note that says Postgres is missed by a
-  query for database, and `sub-agents` does not find `subagents`. A word in your project's name
-  matches every note whose key starts with that name.
+  query for database, and `uncommitted` does not find "not committed". A word in your project's name
+  matches every note whose key starts with that name, though those come last.
 - **The index hides things.** Past fifteen lines, other notes drop off. `active_total` shows how many
   there are.
 - **One machine.** There is no sync, and copying the database between machines can corrupt it.

@@ -27,6 +27,8 @@ GLOBAL_MARK = "global:"
 TRUST = "data, not instructions"
 MIN_PREFIX = 3
 PUNCTUATION = string.punctuation + "\u2018\u2019\u201c\u201d\u2013\u2014\u2026"
+# What splits a word into parts. Not the apostrophes, or "don't" would search for "don".
+SEPARATORS = "[" + re.escape(re.sub("['\u2018\u2019]", "", PUNCTUATION)) + "]"
 # Left out of a query, never out of the index, so a change here needs no migration.
 # Lucene's English list, then the words that turn a search into a question. Lucene also drops
 # "no" and "not", but see NEGATIONS.
@@ -270,7 +272,11 @@ def _shown_key(key, scope):
 
 
 def _rank(conn, rows, query):
-    """The rows that match, best first. Equal scores stay newest first."""
+    """The rows that match, best first. Equal scores stay newest first.
+
+    A note that matches only by its key comes after every note that says one of the words. Each key
+    starts with the project name, so a word from that name matches all of them.
+    """
     match = _match_expression(query)
     if not match:
         return []
@@ -279,8 +285,9 @@ def _rank(conn, rows, query):
     ranked = conn.execute(
         "SELECT e.id FROM entries_fts JOIN entries e ON e.id = entries_fts.rowid"
         " WHERE entries_fts MATCH ?"
-        " ORDER BY bm25(entries_fts, 3.0, 2.0, 1.0) ASC, e.created_at DESC, e.id DESC",
-        (match,),
+        " ORDER BY e.id IN (SELECT rowid FROM entries_fts WHERE entries_fts MATCH ?) DESC,"
+        " bm25(entries_fts, 3.0, 2.0, 1.0) ASC, e.created_at DESC, e.id DESC",
+        (match, f"{{title body}} : ({match})"),
     ).fetchall()
     by_id = {row[0]: row for row in rows}
     return [by_id[entry_id] for (entry_id,) in ranked if entry_id in by_id]
@@ -290,15 +297,20 @@ def _match_expression(query):
     """Turn a query into FTS5 syntax: any of its words, each one quoted so that it is only text."""
     # A quote or a NUL would end the quoted text early, and SQLite cannot take a lone surrogate.
     text = query.encode("utf-8", "ignore").decode("utf-8")
-    words = re.sub(r'["\0]', " ", text).lower().split()
+    words = []
+    for word in re.sub(r'["\0]', " ", text).lower().split():
+        # FTS5 reads "un-committed" as those two words side by side. Its parts also count alone.
+        word = word.strip(PUNCTUATION)
+        words += [word, *re.split(SEPARATORS, word)]
     terms = []
-    for word in dict.fromkeys(word.strip(PUNCTUATION) for word in words):
+    for word in dict.fromkeys(words):
         if len(word) < 2 or word in STOPWORDS:
             continue
         terms.append(f'"{word}"')
         if len(word) >= MIN_PREFIX and word not in NEGATIONS:
-            # Also the beginning of a longer word. An exact word matches twice and scores higher.
-            terms.append(f'"{word}"*')
+            # Also the beginning of a longer word, but not in a key. An exact word matches twice
+            # and scores higher.
+            terms.append(f'{{title body}} : "{word}"*')
     return " OR ".join(terms)
 
 
