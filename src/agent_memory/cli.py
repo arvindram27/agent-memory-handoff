@@ -1,10 +1,27 @@
 """The agent-memory command."""
 
 import argparse
+import json
 import sys
 from contextlib import closing
 
 from agent_memory import __version__, install, store
+
+# What this tool supports of the Open Memory Protocol. It is the same with or without a store.
+CAPABILITIES = {
+    "protocol_version": "0.6",
+    "runtime": {
+        "calls": {
+            "remember": True,
+            "recall": True,
+            "lookup": True,
+            "forget": True,
+            "observe": False,
+            "decorate": False,
+        },
+        "lookup": {"past_revisions": "all"},
+    },
+}
 
 
 def main(argv=None):
@@ -15,6 +32,8 @@ def main(argv=None):
     commands.add_parser("doctor", help="show the store and each client's entry")
     installer = commands.add_parser("install", help="add the server to the three clients")
     installer.add_argument("--dry-run", action="store_true", help="show the changes, write nothing")
+    info = commands.add_parser("info", help="show the Open Memory Protocol capabilities")
+    info.add_argument("--json", action="store_true", required=True, help="print them as JSON")
     args = parser.parse_args(argv)
     if args.command in ("doctor", "install"):
         # A path the console cannot show must not stop either of them, and a preview keeps the
@@ -24,6 +43,9 @@ def main(argv=None):
         return install.install(args.dry_run)
     if args.command == "doctor":
         return doctor()
+    if args.command == "info":
+        print(json.dumps(CAPABILITIES, indent=2))
+        return 0
     from agent_memory.server import build_server  # slow to import, and doctor does not need it
 
     build_server().run()

@@ -37,10 +37,11 @@ def recall(
     scope: str = "auto",
     limit: int = core.MAX_LINES,
     include_retired: bool = False,
+    key: str | None = None,
 ) -> dict[str, Any]:
     return _call(
         core.recall, id=id, query=query, key_prefix=key_prefix, kind=kind, scope=scope,
-        limit=limit, include_retired=include_retired,
+        limit=limit, include_retired=include_retired, key=key,
     )
 
 

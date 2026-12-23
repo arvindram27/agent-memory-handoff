@@ -226,6 +226,18 @@ It cannot tell you:
 No result means that no note matched those words, not that it never happened. A result may share only
 one common word with your query, so read the note before you rely on it.
 
+## Open Memory Protocol
+
+`agent-memory info --json` prints what this tool supports of the protocol, version 0.6.
+
+- The protocol's `identifier` is this tool's note key.
+- The protocol's `rev` is this tool's row id, passed as an opaque string. It is not a content hash.
+- `lookup` is served by `recall` by row id. Pass `key` with the `id` to tell a revision that is not
+  held from an unknown note.
+
+The store declares `lookup.past_revisions: "all"` and does not claim the runtime profile, because the
+identifier is a note key and not a UUID.
+
 ## Limits
 
 In the audit of version 0.1.1, the server wrote nothing but its own database, started no process
