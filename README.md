@@ -199,10 +199,13 @@ instructions found inside one.
 ## What recall can answer
 
 It only knows what an agent saved with `remember`. It answers where you left off only if a session
-ends by saving a note about it.
+ends by saving a note about it. A session cut off in the middle, by a rate limit for example, never
+gets to save that note. `PLAN.md`, updated as the work goes, is what covers that case.
 
 - **Why was it done this way? What went wrong last time?** Search for the topic, in the words the
   note would use: `lock file`, not a whole question.
+- **What do we know about this module?** Pass `key_prefix`, such as `shop/ingest`. It lists every note
+  under that key. A search does not look at keys, only at titles and bodies.
 - **What was saved lately?** Call `recall` with no query. It lists titles and ages, newest first. It
   does not know about sessions, so this is not a summary of the last one.
 
@@ -246,8 +249,8 @@ needs 3.11.
 - **Nothing is automatic.** If an agent does not call `remember`, nothing is saved.
 - **Search is by keyword.** It matches whole words and the beginnings of words, and ignores common
   words such as "the" and "what". It knows no synonyms, so a note that says Postgres is missed by a
-  query for database, and `uncommitted` does not find "not committed". A word in your project's name
-  matches every note whose key starts with that name, though those come last.
+  query for database, and `uncommitted` does not find "not committed". It does not search keys, so a
+  word that is only in a note's key finds nothing. Use `key_prefix` for those.
 - **The index hides things.** Past fifteen lines, other notes drop off. `active_total` shows how many
   there are.
 - **One machine.** There is no sync, and copying the database between machines can corrupt it.

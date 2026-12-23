@@ -1,5 +1,6 @@
 """Search over the FTS5 index: what matches, what does not, and in which order."""
 
+import re
 import sqlite3
 from contextlib import closing
 
@@ -48,8 +49,6 @@ def test_whole_words_and_beginnings(add, find):
     # The middle or the end of a word no longer matches. README says so.
     for query in ("gres", "ration", "duplication", "name"):
         assert find(query) == [], query
-    # A key is searched too.
-    assert find("hash") == find("p/a/dedup-hash") == [note]
     # Two letters match a whole word only.
     assert find("po") == []
 
@@ -81,31 +80,39 @@ def test_junk_word(add, find):
     assert find("qqxz") == []
 
 
-def test_no_beginnings_in_keys(add, find):
-    note = add("Storage", key="p/a/postgresql")
-    assert find("postgresql") == [note]
-    assert find("postgres") == []
+def test_module_name(add, find):
+    """A module's notes are found by query if they name it, and by key_prefix in any case."""
+    in_title = add("Billing rounds half up", key="proj/billing/rounding")
+    in_body = add("Retries stop at five", "The billing API blocks us after six.",
+                  key="proj/billing/retries")
+    in_key = add("Totals are stored in cents", key="proj/billing/totals")
+    add("Something else", key="proj/search/other")
+    assert find("billing") == [in_title, in_body]
+    assert sorted(find(None, key_prefix="proj/billing")) == [in_title, in_body, in_key]
+    # The two combine: the prefix picks the module, the query searches inside it.
+    assert find("cents", key_prefix="proj/billing") == [in_key]
+    assert find("cents", key_prefix="proj/search") == []
 
 
-def test_key_only_match_comes_last(add, find):
-    # On bm25 alone the short note with the word in its key wins, so this needs its own rule.
-    in_key = add("One", "Short.", key="zebra/zebra/zebra")
-    in_body = add("Two", "The zebra is named once. " + "Many other words follow. " * 40,
-                  key="p/a/two")
-    in_title = add("Zebra", key="p/a/three")
-    newer_key = add("Four", "Short.", key="zebra/a/four")
-    for n in range(8):
-        add(f"Filler {n}", key=f"p/filler/n{n}")
-    assert find("zebra") == [in_title, in_body, in_key, newer_key]
+def test_full_key_by_prefix(add, find):
+    note = add("One", key="agent-memory/store/schema-2-migration")
+    add("Two", key="agent-memory/store/schema-2")
+    assert find(None, key_prefix="agent-memory/store/schema-2-migration") == [note]
 
 
-def test_project_name_in_every_key(add, find):
-    """Stemming makes agents match agent-memory/, so those notes are found, but come last."""
-    first = add("A parallel run stopped", "Two agents were cut off.", key="agent-memory/log/run")
-    for n in range(8):
-        add(f"Filler {n}", key=f"agent-memory/filler/n{n}")
-    assert find("agents")[0] == first
-    assert find("parallel agents")[0] == first
+def test_no_match_on_key_alone(add, find):
+    key = "agent-memory/zebra/walrus-giraffe.v2_final"
+    add("One", key=key)
+    words = re.split(r"[^a-z0-9]", key)
+    for query in (key, *key.split("/"), *words, "agents", "zeb", " ".join(words)):
+        assert find(query) == [], query
+    # So a project name cannot match every note in the project.
+    said = add("Two agents were cut off", key="agent-memory/log/run")
+    assert find("agents") == find("sub-agents") == [said]
+
+    with closing(store.connect()) as conn:
+        columns = [row[1] for row in conn.execute("PRAGMA table_info(entries_fts)")]
+    assert columns == ["title", "body"]
 
 
 def test_stopwords(add, find):
@@ -147,7 +154,7 @@ def test_best_score_first(add, find):
 
     with closing(store.connect()) as conn:
         scores = dict(conn.execute(
-            "SELECT rowid, bm25(entries_fts, 3.0, 2.0, 1.0) FROM entries_fts"
+            "SELECT rowid, bm25(entries_fts, 3.0, 1.0) FROM entries_fts"
             " WHERE entries_fts MATCH 'zebra'"
         ))
     assert scores[strong] < scores[middle] < scores[weak] < 0
@@ -318,6 +325,7 @@ def test_project_questions(add, find):
     found = {query: find(query) for query in QUERIES}
     missed = [query for query, key in QUERIES.items() if ids[key] not in found[query]]
     first = [query for query, key in QUERIES.items() if found[query][:1] == [ids[key]]]
-    assert missed == []
-    assert len(first) >= 23, sorted(set(QUERIES) - set(first))
+    # Only the key of its note, safety/injection/case-8, says injection, and keys are not searched.
+    assert missed == ["prompt injection"]
+    assert len(first) >= 22, sorted(set(QUERIES) - set(first))
     assert sum(map(len, found.values())) <= 100

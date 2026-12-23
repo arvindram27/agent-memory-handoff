@@ -57,27 +57,27 @@ BEGIN
 END;
 
 -- The search index. It holds no text of its own, only where each word is. Porter stemming lets
--- migrating find migration. The M* category keeps the vowel signs of Tamil inside a word.
+-- migrating find migration. Keys are left out: each one starts with the project name, so a word
+-- from that name would match every note. key_prefix looks up keys. The M* category keeps the
+-- vowel signs of Tamil inside a word.
 CREATE VIRTUAL TABLE IF NOT EXISTS entries_fts USING fts5(
-  title, key, body, content='entries', content_rowid='id',
+  title, body, content='entries', content_rowid='id',
   tokenize="porter unicode61 remove_diacritics 2 categories 'L* N* Co M*'"
 );
 
 CREATE TRIGGER IF NOT EXISTS entries_fts_insert
 AFTER INSERT ON entries
 BEGIN
-  INSERT INTO entries_fts(rowid, title, key, body)
-    VALUES (new.id, new.title, new.key, new.body);
+  INSERT INTO entries_fts(rowid, title, body) VALUES (new.id, new.title, new.body);
 END;
 
 -- Nothing edits the text of a note today. This is here so that the index cannot go stale.
 CREATE TRIGGER IF NOT EXISTS entries_fts_update
-AFTER UPDATE OF title, key, body ON entries
+AFTER UPDATE OF title, body ON entries
 BEGIN
-  INSERT INTO entries_fts(entries_fts, rowid, title, key, body)
-    VALUES ('delete', old.id, old.title, old.key, old.body);
-  INSERT INTO entries_fts(rowid, title, key, body)
-    VALUES (new.id, new.title, new.key, new.body);
+  INSERT INTO entries_fts(entries_fts, rowid, title, body)
+    VALUES ('delete', old.id, old.title, old.body);
+  INSERT INTO entries_fts(rowid, title, body) VALUES (new.id, new.title, new.body);
 END;
 
 INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', '3');

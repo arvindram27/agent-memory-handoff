@@ -129,13 +129,13 @@ def test_cap_chars(add, git_repo):
 def test_rank_title_beats_body(add, git_repo):
     # The best match is the oldest, so recency cannot be what puts it first.
     title = add("proj/a/one", "Dedup on hash", age={"days": 3})
-    key = add("proj/a/dedup", age={"days": 2})
+    add("proj/a/dedup", age={"days": 2})  # a key is not searched
     body = add("proj/a/two", body="Now we dedup.", age={"days": 1})
     for n in range(6):
         add(f"proj/none/t{n}")
-    assert ids(recall(git_repo, query="DEDUP")) == [title, body, key]
+    assert ids(recall(git_repo, query="DEDUP")) == [title, body]
     # Scores add up across terms. One-letter terms are dropped, a blank query is no query.
-    assert ids(recall(git_repo, query="dedup two x"))[0] == body
+    assert ids(recall(git_repo, query="dedup now x")) == [body, title]
     assert recall(git_repo, query="x")["lines"] == []
     assert recall(git_repo, query="  ")["count"] == 9
 
@@ -241,7 +241,7 @@ def test_global_sub_cap(add, git_repo):
     # At most five global lines, the best ranked, however many there are.
     more = [add(f"prefs/more/t{n}", scope="global", age={"days": 20 - n}) for n in range(6)]
     assert ids(recall(git_repo)) == newest_first[:10] + more[:0:-1]
-    assert ids(recall(git_repo, query="candor")) == [preference]
+    assert ids(recall(git_repo, query="check fails")) == [preference]
     # A lower limit keeps the same one third share. An explicit scope has no sub cap.
     assert ids(recall(git_repo, limit=3)) == newest_first[:2] + [more[-1]]
     assert ids(recall(git_repo, limit=1)) == newest_first[:1]

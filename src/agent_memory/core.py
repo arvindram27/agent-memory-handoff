@@ -272,22 +272,17 @@ def _shown_key(key, scope):
 
 
 def _rank(conn, rows, query):
-    """The rows that match, best first. Equal scores stay newest first.
-
-    A note that matches only by its key comes after every note that says one of the words. Each key
-    starts with the project name, so a word from that name matches all of them.
-    """
+    """The rows whose title or body match, best first. Equal scores stay newest first."""
     match = _match_expression(query)
     if not match:
         return []
     # bm25 is negative and the best match is the most negative, so ascending is best first.
-    # The weights are for title, key and body, in the order of the columns.
+    # The weights are for title and body, in the order of the columns.
     ranked = conn.execute(
         "SELECT e.id FROM entries_fts JOIN entries e ON e.id = entries_fts.rowid"
         " WHERE entries_fts MATCH ?"
-        " ORDER BY e.id IN (SELECT rowid FROM entries_fts WHERE entries_fts MATCH ?) DESC,"
-        " bm25(entries_fts, 3.0, 2.0, 1.0) ASC, e.created_at DESC, e.id DESC",
-        (match, f"{{title body}} : ({match})"),
+        " ORDER BY bm25(entries_fts, 3.0, 1.0) ASC, e.created_at DESC, e.id DESC",
+        (match,),
     ).fetchall()
     by_id = {row[0]: row for row in rows}
     return [by_id[entry_id] for (entry_id,) in ranked if entry_id in by_id]
@@ -308,9 +303,8 @@ def _match_expression(query):
             continue
         terms.append(f'"{word}"')
         if len(word) >= MIN_PREFIX and word not in NEGATIONS:
-            # Also the beginning of a longer word, but not in a key. An exact word matches twice
-            # and scores higher.
-            terms.append(f'{{title body}} : "{word}"*')
+            # Also the beginning of a longer word. An exact word matches twice and scores higher.
+            terms.append(f'"{word}"*')
     return " OR ".join(terms)
 
 

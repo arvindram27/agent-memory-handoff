@@ -230,7 +230,7 @@ def test_old_notes_become_searchable(old_store, tmp_path, monkeypatch, schema):
     with closing(store.connect()) as conn:
         match = "SELECT rowid FROM entries_fts WHERE entries_fts MATCH ? ORDER BY rowid"
         assert conn.execute(match, ("note",)).fetchall() == [(1,), (2,), (3,)]
-        assert conn.execute(match, ("other",)).fetchall() == [(3,)]
+        assert conn.execute(match, ("other",)).fetchall() == []  # only in a key
         conn.execute("INSERT INTO entries_fts(entries_fts, rank) VALUES ('integrity-check', 1)")
     assert rows("SELECT * FROM entries") == before
     assert rows("SELECT * FROM meta") == [("schema_version", "3")]
