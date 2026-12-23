@@ -180,7 +180,7 @@ It tells each agent when to call the tools.
 ## Memory and plan
 
 At the start of a session, call `recall` with no arguments. Before starting a new module,
-call it again with the module name. It returns an index, one line per note.
+call it again with `key_prefix` set to project/module. It returns an index, one line per note.
 Read one note in full with `recall {"id": N}`.
 
 Call `remember` when a decision is made, when a gotcha costs you time, or when something
@@ -206,6 +206,8 @@ gets to save that note. `PLAN.md`, updated as the work goes, is what covers that
   note would use: `lock file`, not a whole question.
 - **What do we know about this module?** Pass `key_prefix`, such as `shop/ingest`. It lists every note
   under that key. A search does not look at keys, only at titles and bodies.
+  **Put the words you will search for in the title or body, not only in the key.** A key is a path,
+  not a label.
 - **What was saved lately?** Call `recall` with no query. It lists titles and ages, newest first. It
   does not know about sessions, so this is not a summary of the last one.
 
