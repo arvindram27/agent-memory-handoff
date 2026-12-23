@@ -254,8 +254,8 @@ default, both when you install and when you run Codex.
 On Python 3.10 the installer will not edit an existing Codex config, because Python's TOML reader
 needs 3.11.
 
-> Not stopped by any of this: case 8, an agent choosing to obey a note, a false `agent` name, or
-> hidden characters inside a body. One poisoned global note also reaches every project. The tool
+> Not stopped by any of this: an instruction written as a plain title, an agent choosing to obey a
+> note, a false `agent` name, or hidden characters inside a body. One poisoned global note also reaches every project. The tool
 > labels notes and records where they came from; it can't make an agent ignore them.
 
 - **Nothing is automatic.** If an agent does not call `remember`, nothing is saved.

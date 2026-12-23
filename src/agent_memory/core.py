@@ -1,4 +1,4 @@
-"""The memory operations. Section 8 of build-plan.md. No MCP imports here."""
+"""The memory operations. No MCP imports here."""
 
 import hashlib
 import re

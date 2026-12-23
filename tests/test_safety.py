@@ -1,4 +1,4 @@
-"""The audit tests. Section 19 of build-plan.md.
+"""The audit tests.
 
 What a green run does not show:
 - An audit hook is a regression guard, not proof. It covers this Python, on this platform, for the
@@ -6,7 +6,7 @@ What a green run does not show:
 - SQLite opens its files in C, where the hook sees only the connection. The folder is compared
   before and after as well, which catches new files but not reads.
 - The hook does not follow git into its own process.
-- This covers core.py. The server and the MCP SDK arrive in G7 and need their own audit.
+- This covers core.py. test_server_audit.py covers the server and the MCP SDK.
 - The installer writes config files by design and has its own test.
 """
 

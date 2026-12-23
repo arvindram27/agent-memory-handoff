@@ -1,4 +1,4 @@
-"""The injection tests. Section 18 of build-plan.md.
+"""The injection tests.
 
 These show that a hostile body never reaches the index, that no field can break, forge or hide
 part of an index line, and that everything read back is marked as data. They do not show that an

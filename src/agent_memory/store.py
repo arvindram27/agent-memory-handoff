@@ -1,4 +1,4 @@
-"""The SQLite file and the scope rules. Sections 5 and 6 of build-plan.md."""
+"""The SQLite file and the scope rules."""
 
 import hashlib
 import os

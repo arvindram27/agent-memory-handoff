@@ -21,10 +21,8 @@ dev = [
 [project.scripts]
 agent-memory = "agent_memory.cli:main"
 
-# test_docs.py checks files that are only in the repo.
 [tool.hatch.build.targets.sdist]
 only-include = ["src/agent_memory", "tests", "llms-install.md"]
-exclude = ["tests/test_docs.py"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/agent_memory"]

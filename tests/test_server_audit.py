@@ -2,7 +2,7 @@
 
 What a green run does not show, beyond the limits listed in test_safety.py:
 - The hook cannot see inside compiled code. The SDK brings pydantic-core, cryptography, cffi,
-  rpds and pywin32. G7 also looked at the process from outside, which is a snapshot, not proof.
+  rpds and pywin32.
 - It holds for the pinned mcp version and the packages in uv.lock.
 """
 

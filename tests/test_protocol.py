@@ -21,7 +21,7 @@ from agent_memory import __version__, core, store
 COMMAND = shutil.which("agent-memory")
 KEY = "sample-data-shop/ingest/dedup"
 
-# Section 8.4 of build-plan.md, with the changes recorded in PLAN.md.
+# What an agent is told about each tool. A change here changes how agents use it.
 DESCRIPTIONS = {
     "remember": """\
 Save one durable note about this project. Use it when a decision is made, a gotcha costs
