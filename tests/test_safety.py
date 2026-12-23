@@ -52,6 +52,7 @@ if outside != "-":
     import socket, subprocess
     open(outside).close()
     open(outside + ".new", "w").close()
+    os.chmod(outside, 0o600)
     socket.socket().close()
     subprocess.run(["git", "--version"], capture_output=True)
 
@@ -69,6 +70,11 @@ def real(path):
     return os.path.normcase(os.path.realpath(path))
 
 
+def own_chmod(args, db):
+    """The store may be made private, and nothing else may be touched."""
+    return args[1] == 0o600 and real(args[0]) in {real(f"{db}{end}") for end in ("", "-wal", "-shm")}
+
+
 def violations(events, db):
     """Everything the process did that the rules do not allow, as (kind, detail) pairs."""
     readable = [real(root) + os.sep for root in (sys.prefix, sys.base_prefix, SOURCE)]
@@ -78,6 +84,8 @@ def violations(events, db):
             found.append(("forbidden", name))
         elif name.startswith(CHANGES):
             found.append(("file", f"{name} {args}"))
+        elif name == "os.chmod" and not own_chmod(args, db):
+            found.append(("file", f"os.chmod {args[0]}"))
         elif name == "open":
             path, _, flags = args
             if isinstance(path, int) or path == os.devnull:  # a pipe to git, or its stdin
@@ -147,7 +155,9 @@ def test_audit_positive_control(audit, tmp_path):
     events, db, new_files = audit(outside)
     found = violations(events, db)
     message = "checker did not detect a deliberate violation"
-    assert of_kind("file", found) == [f"open {outside}", f"open {outside}.new"], message
+    assert of_kind("file", found) == [
+        f"open {outside}", f"open {outside}.new", f"os.chmod {outside}"
+    ], message
     assert "socket.__new__" in of_kind("forbidden", found), message
     assert of_kind("process", found) == ["git --version"], message
     assert Path(f"{outside}.new") in new_files, message

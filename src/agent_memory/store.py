@@ -6,7 +6,7 @@ import re
 import sqlite3
 import subprocess
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from itertools import pairwise
 from pathlib import Path
 from typing import NamedTuple
@@ -32,14 +32,42 @@ def db_path():
 
 def connect():
     path = db_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
+    # Windows gets a plain folder. What Python does with a mode there depends on its version.
+    path.parent.mkdir(mode=0o777 if os.name == "nt" else 0o700, parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
     try:
+        _keep_private(path)
         _prepare(conn)
     except BaseException:
         conn.close()
         raise
     return conn
+
+
+def _store_files(path):
+    return [Path(f"{path}{end}") for end in ("", "-wal", "-shm")]
+
+
+def _keep_private(path):
+    """Close the store to other accounts, before a note is written. Windows has no mode bits."""
+    if os.name == "nt":
+        return
+    wanted = [(file, 0o600) for file in _store_files(path)]
+    if not os.environ.get("AGENT_MEMORY_DB"):  # a folder the user chose may hold other files
+        wanted.append((path.parent, 0o700))
+    for target, mode in wanted:
+        # Refused, or not there. The notes still work, and doctor reports what is left open.
+        with suppress(OSError):
+            if target.stat().st_mode & 0o077:
+                os.chmod(target, mode)
+
+
+def open_to_others(path):
+    """The store's files that other accounts have some access to. Always empty on Windows, where
+    this cannot tell."""
+    if os.name == "nt":
+        return []
+    return [file for file in _store_files(path) if file.exists() and file.stat().st_mode & 0o077]
 
 
 def _prepare(conn):

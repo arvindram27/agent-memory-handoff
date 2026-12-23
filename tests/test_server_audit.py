@@ -14,7 +14,7 @@ import threading
 from pathlib import Path
 
 import pytest
-from test_safety import CHANGES, GIT, SHELL, SOURCE, WRITE, real
+from test_safety import CHANGES, GIT, SHELL, SOURCE, WRITE, own_chmod, real
 
 # The console and command line helpers that a dependency loads at import. None is Python opening
 # itself, which "import ctypes" does on Linux and macOS. It loads nothing new.
@@ -58,6 +58,7 @@ if outside != "-":
         if kwargs.get("id") is None:
             open(outside).close()
             open(outside + ".new", "w").close()
+            os.chmod(outside, 0o600)
             socket.socket().close()
             socket.getaddrinfo("localhost", None)
             subprocess.run(["git", "--version"], capture_output=True, stdin=subprocess.DEVNULL)
@@ -87,6 +88,8 @@ def violations(events, calls_from, roots, db):
         elif name.startswith(CHANGES):
             found.append(f"{name} {args}")
         elif name == "ctypes.dlopen" and args[0] not in REVIEWED_LIBRARIES:
+            found.append(f"{name} {args[0]}")
+        elif name == "os.chmod" and not own_chmod(args, db):
             found.append(f"{name} {args[0]}")
         elif name == "open":
             path, _, flags = args
@@ -171,6 +174,7 @@ def test_server_audit_positive_control(audit, tmp_path):
     assert violations(events, calls_from, roots, db) == [
         f"open {outside}",
         f"open {outside}.new",
+        f"os.chmod {outside}",
         "socket.__new__",
         "socket.getaddrinfo",
         "git --version",
