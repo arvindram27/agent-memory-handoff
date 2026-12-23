@@ -1,4 +1,6 @@
-"""Opening a store that agent-memory 0.1.0 wrote. Version 1 kept one active note per kind."""
+"""Opening an older store. Version 1, from 0.1.0, kept one active note per kind.
+Version 2 was never published. It had one note per key, but no search index.
+"""
 
 import os
 import sqlite3
@@ -56,6 +58,7 @@ CREATE TRIGGER entry_events_no_delete BEFORE DELETE ON entry_events
 BEGIN SELECT RAISE(ABORT, 'history is append only'); END;
 INSERT INTO meta(key, value) VALUES ('schema_version', '1');
 """
+SCHEMA_V2 = SCHEMA_V1.replace("(scope, key, kind)", "(scope, key)").replace("'1'", "'2'")
 
 
 def save_v1(conn, kind, key=KEY, scope="global"):
@@ -83,11 +86,11 @@ def save_v1(conn, kind, key=KEY, scope="global"):
 
 @pytest.fixture
 def old_store(memory_db):
-    """Fill a version 1 store by calling fill(conn). Nothing opens it with the new code yet."""
+    """Fill an old store by calling fill(conn). Nothing opens it with the new code yet."""
 
-    def make(fill, path=memory_db):
+    def make(fill, path=memory_db, schema=SCHEMA_V1):
         with closing(sqlite3.connect(path)) as conn:
-            conn.executescript("PRAGMA journal_mode = WAL;" + SCHEMA_V1)
+            conn.executescript("PRAGMA journal_mode = WAL;" + schema)
             fill(conn)
             conn.commit()
 
@@ -120,7 +123,7 @@ def test_no_conflict(old_store):
     before = [rows(sql) for sql in contents]
     store.connect().close()
     assert [rows(sql) for sql in contents] == before
-    assert rows("SELECT * FROM meta") == [("schema_version", "2")]
+    assert rows("SELECT * FROM meta") == [("schema_version", "3")]
 
 
 @pytest.mark.parametrize(
@@ -211,6 +214,54 @@ def test_index_is_partial(old_store, tmp_path, monkeypatch):
     assert index_sql() == expected
 
 
+@pytest.mark.parametrize("schema", [SCHEMA_V1, SCHEMA_V2], ids=["1 to 3", "2 to 3"])
+def test_old_notes_become_searchable(old_store, tmp_path, monkeypatch, schema):
+    def fill(conn):
+        save_v1(conn, "fact")
+        save_v1(conn, "fact")
+        save_v1(conn, "fact", key="proj/mod/other")
+
+    def objects():
+        found = rows("SELECT name, sql FROM sqlite_master WHERE name LIKE 'entries_fts%'")
+        return {name: " ".join(sql.split()) for name, sql in found}
+
+    old_store(fill, schema=schema)
+    before = rows("SELECT * FROM entries")
+    with closing(store.connect()) as conn:
+        match = "SELECT rowid FROM entries_fts WHERE entries_fts MATCH ? ORDER BY rowid"
+        assert conn.execute(match, ("note",)).fetchall() == [(1,), (2,), (3,)]
+        assert conn.execute(match, ("other",)).fetchall() == [(3,)]
+        conn.execute("INSERT INTO entries_fts(entries_fts, rank) VALUES ('integrity-check', 1)")
+    assert rows("SELECT * FROM entries") == before
+    assert rows("SELECT * FROM meta") == [("schema_version", "3")]
+    # A note saved after the migration is found as well.
+    core.remember(tmp_path, "proj/mod/new", "fact", "Zebra", "b", scope="global")
+    assert core.recall(tmp_path, query="zebra", scope="global")["count"] == 1
+
+    # The table and the triggers must not drift apart from those of a new store.
+    migrated = objects()
+    monkeypatch.setenv("AGENT_MEMORY_DB", str(tmp_path / "new.db"))
+    store.connect().close()
+    assert migrated == objects() and "entries_fts_insert" in migrated
+
+
+def test_late_failure_changes_nothing(old_store):
+    """The search index is the last step, so version 1 must come back whole."""
+
+    def fill(conn):
+        for kind in ("decision", "fact"):
+            save_v1(conn, kind)
+        conn.execute("CREATE TABLE entries_fts (title)")  # in the way, so indexing fails
+
+    old_store(fill)
+    contents = "SELECT * FROM entries", "SELECT * FROM entry_events", "SELECT * FROM sqlite_master"
+    before = [rows(sql) for sql in contents]
+    with pytest.raises(sqlite3.OperationalError):
+        store.connect()
+    assert [rows(sql) for sql in contents] == before
+    assert rows("SELECT * FROM meta") == [("schema_version", "1")]
+
+
 def test_runs_once(old_store):
     old_store(lambda conn: [save_v1(conn, kind) for kind in ("decision", "fact")])
 
@@ -231,7 +282,7 @@ def test_no_version_row(old_store):
     old_store(fill)
     store.connect().close()
     assert "(scope, key)" in index_sql()
-    assert rows("SELECT * FROM meta") == [("schema_version", "2")]
+    assert rows("SELECT * FROM meta") == [("schema_version", "3")]
 
 
 def test_failure_changes_nothing(old_store):
@@ -283,4 +334,4 @@ def test_two_processes(old_store, tmp_path):
         assert [process.communicate()[1] for process in openers] == ["", ""]
         assert rows("SELECT id, status FROM entries", path) == [(1, "superseded"), (2, "active")]
         assert rows("SELECT count(*) FROM entry_events", path) == [(3,)]
-        assert rows("SELECT * FROM meta", path) == [("schema_version", "2")]
+        assert rows("SELECT * FROM meta", path) == [("schema_version", "3")]

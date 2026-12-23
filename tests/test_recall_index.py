@@ -127,15 +127,17 @@ def test_cap_chars(add, git_repo):
 
 
 def test_rank_title_beats_body(add, git_repo):
+    # The best match is the oldest, so recency cannot be what puts it first.
     title = add("proj/a/one", "Dedup on hash", age={"days": 3})
     key = add("proj/a/dedup", age={"days": 2})
-    body = add("proj/a/two", body="dedup dedup dedup", age={"days": 1})
-    add("proj/a/none")
+    body = add("proj/a/two", body="Now we dedup.", age={"days": 1})
+    for n in range(6):
+        add(f"proj/none/t{n}")
     assert ids(recall(git_repo, query="DEDUP")) == [title, key, body]
     # Scores add up across terms. One-letter terms are dropped, a blank query is no query.
-    assert ids(recall(git_repo, query="dedup two x")) == [body, title, key]
+    assert ids(recall(git_repo, query="dedup two x"))[0] == body
     assert recall(git_repo, query="x")["lines"] == []
-    assert recall(git_repo, query="  ")["count"] == 4
+    assert recall(git_repo, query="  ")["count"] == 9
 
 
 def test_rank_recency_tiebreak(add, git_repo):

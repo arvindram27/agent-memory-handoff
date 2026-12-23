@@ -56,4 +56,28 @@ BEGIN
   SELECT RAISE(ABORT, 'history is append only');
 END;
 
-INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', '2');
+-- The search index. It holds no text of its own, only where each word is. Porter stemming lets
+-- migrating find migration. The M* category keeps the vowel signs of Tamil inside a word.
+CREATE VIRTUAL TABLE IF NOT EXISTS entries_fts USING fts5(
+  title, key, body, content='entries', content_rowid='id',
+  tokenize="porter unicode61 remove_diacritics 2 categories 'L* N* Co M*'"
+);
+
+CREATE TRIGGER IF NOT EXISTS entries_fts_insert
+AFTER INSERT ON entries
+BEGIN
+  INSERT INTO entries_fts(rowid, title, key, body)
+    VALUES (new.id, new.title, new.key, new.body);
+END;
+
+-- Nothing edits the text of a note today. This is here so that the index cannot go stale.
+CREATE TRIGGER IF NOT EXISTS entries_fts_update
+AFTER UPDATE OF title, key, body ON entries
+BEGIN
+  INSERT INTO entries_fts(entries_fts, rowid, title, key, body)
+    VALUES ('delete', old.id, old.title, old.key, old.body);
+  INSERT INTO entries_fts(rowid, title, key, body)
+    VALUES (new.id, new.title, new.key, new.body);
+END;
+
+INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', '3');

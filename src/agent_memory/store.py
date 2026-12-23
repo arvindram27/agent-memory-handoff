@@ -11,7 +11,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import NamedTuple
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 BUSY_SECONDS = 5
 SCHEMA = Path(__file__).with_name("schema.sql")
 
@@ -44,6 +44,7 @@ def connect():
 
 def _prepare(conn):
     conn.execute(f"PRAGMA busy_timeout = {BUSY_SECONDS * 1000}")
+    _require_fts5(conn)
     deadline = time.monotonic() + BUSY_SECONDS
     while True:
         try:
@@ -71,6 +72,19 @@ def transaction(conn):
     conn.commit()
 
 
+def _require_fts5(conn):
+    """Refuse before anything is written. Without FTS5 the triggers would fail every save."""
+    try:
+        conn.execute("SELECT fts5_source_id()")
+    except sqlite3.OperationalError as error:
+        if "no such function" not in str(error):
+            raise
+        raise StoreError(
+            "This Python has an SQLite without FTS5, which agent-memory needs for search. "
+            "Nothing was changed. Use another Python, such as one installed by uv."
+        ) from None
+
+
 def migrate(conn):
     """Refuse a store written by a newer version, and bring an older one up to date."""
     version = _version(conn)
@@ -83,8 +97,8 @@ def migrate(conn):
         )
     with transaction(conn):
         # Read it again under the lock. Another process may have migrated the store by now.
-        if _version(conn) == 1:
-            _migrate_to_2(conn)
+        for step in (_migrate_to_2, _migrate_to_3)[_version(conn) - 1 :]:
+            step(conn)
 
 
 def _version(conn):
@@ -132,12 +146,48 @@ def _migrate_to_2(conn):
                     " 'schema 2: one active note per key', ?)",
                     (older, now),
                 )
-    # Same as in schema.sql, but here so that it commits together with the rows above.
+    # Here and not only in schema.sql, so that it commits together with the rows above.
     conn.execute(
         "CREATE UNIQUE INDEX one_active_per_key\n"
         "  ON entries(scope, key) WHERE status = 'active'"
     )
     conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', '2')")
+
+
+def _migrate_to_3(conn):
+    """Version 3 adds the search index. The same objects as in schema.sql, then the old notes."""
+    conn.execute(
+        """
+        CREATE VIRTUAL TABLE IF NOT EXISTS entries_fts USING fts5(
+          title, key, body, content='entries', content_rowid='id',
+          tokenize="porter unicode61 remove_diacritics 2 categories 'L* N* Co M*'"
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TRIGGER IF NOT EXISTS entries_fts_insert
+        AFTER INSERT ON entries
+        BEGIN
+          INSERT INTO entries_fts(rowid, title, key, body)
+            VALUES (new.id, new.title, new.key, new.body);
+        END
+        """
+    )
+    conn.execute(
+        """
+        CREATE TRIGGER IF NOT EXISTS entries_fts_update
+        AFTER UPDATE OF title, key, body ON entries
+        BEGIN
+          INSERT INTO entries_fts(entries_fts, rowid, title, key, body)
+            VALUES ('delete', old.id, old.title, old.key, old.body);
+          INSERT INTO entries_fts(rowid, title, key, body)
+            VALUES (new.id, new.title, new.key, new.body);
+        END
+        """
+    )
+    conn.execute("INSERT INTO entries_fts(entries_fts) VALUES ('rebuild')")
+    conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', '3')")
 
 
 def resolve_scope(cwd, requested="auto"):

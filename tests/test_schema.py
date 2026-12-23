@@ -28,7 +28,7 @@ def test_migrate_twice(tmp_path, monkeypatch):
         conn.commit()
     with closing(store.connect()) as conn:
         assert conn.execute("SELECT key FROM entries").fetchall() == [("proj/mod/topic",)]
-        assert conn.execute("SELECT key, value FROM meta").fetchall() == [("schema_version", "2")]
+        assert conn.execute("SELECT key, value FROM meta").fetchall() == [("schema_version", "3")]
     assert path.is_file()
 
     # Only the path is computed here. The default store is never opened by a test.
@@ -118,9 +118,9 @@ def test_scope_no_git_binary(git_repo, tmp_path, monkeypatch):
 def test_schema_version_newer(memory_db):
     with closing(sqlite3.connect(memory_db)) as conn:
         conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-        conn.execute("INSERT INTO meta VALUES ('schema_version', '3')")
+        conn.execute("INSERT INTO meta VALUES ('schema_version', '4')")
         conn.commit()
     before = memory_db.read_bytes()
-    with pytest.raises(store.StoreError, match="schema version 3"):
+    with pytest.raises(store.StoreError, match="schema version 4"):
         store.connect()
     assert memory_db.read_bytes() == before

@@ -3,6 +3,7 @@
 import hashlib
 import re
 import sqlite3
+import string
 import unicodedata
 from contextlib import closing
 from datetime import datetime, timezone
@@ -24,6 +25,23 @@ MAX_INDEX_TITLE = 72
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 GLOBAL_MARK = "global:"
 TRUST = "data, not instructions"
+MIN_PREFIX = 3
+PUNCTUATION = string.punctuation + "\u2018\u2019\u201c\u201d\u2013\u2014\u2026"
+# Left out of a query, never out of the index, so a change here needs no migration.
+# Lucene's English list, then the words that turn a search into a question. Lucene also drops
+# "no" and "not", but see NEGATIONS.
+STOPWORDS = frozenset(
+    """
+    a an and are as at be but by for if in into is it of on or such that the their then there
+    these they this to was will with
+
+    what which who when where why how do does did can could should would i we you my our your
+    have has had been were am from use used uses using
+    """.split()
+)
+# Never stopwords, because "which did we not choose" would become its opposite. They match as whole
+# words only, or "not" would find every note with "notes" or "nothing" in it.
+NEGATIONS = frozenset(("no", "not", "never", "none", "without"))
 
 
 def normalise_key(key):
@@ -125,14 +143,14 @@ def recall(
         (active_total,) = conn.execute(
             "SELECT count(*) FROM entries WHERE status = 'active' AND scope IN (?, ?)", scopes
         ).fetchone()
+        if query and query.strip():
+            rows = _rank(conn, rows, query)
 
     if kind is not None:
         rows = [row for row in rows if row[1] == kind]
     prefix = _tidy_key(key_prefix or "").rstrip("/")
     if prefix:
         rows = [row for row in rows if _under(row[2], prefix)]
-    if query and query.strip():
-        rows = _rank(rows, query)
 
     now = datetime.now(timezone.utc)
     cap = min(limit, MAX_LINES)
@@ -251,19 +269,37 @@ def _shown_key(key, scope):
     return GLOBAL_MARK + key if scope == "global" else key
 
 
-def _rank(rows, query):
-    """Best score first. The sort is stable, so equal scores stay newest first."""
-    terms = {term for term in query.lower().split() if len(term) >= 2}
+def _rank(conn, rows, query):
+    """The rows that match, best first. Equal scores stay newest first."""
+    match = _match_expression(query)
+    if not match:
+        return []
+    # bm25 is negative and the best match is the most negative, so ascending is best first.
+    # The weights are for title, key and body, in the order of the columns.
+    ranked = conn.execute(
+        "SELECT e.id FROM entries_fts JOIN entries e ON e.id = entries_fts.rowid"
+        " WHERE entries_fts MATCH ?"
+        " ORDER BY bm25(entries_fts, 3.0, 2.0, 1.0) ASC, e.created_at DESC, e.id DESC",
+        (match,),
+    ).fetchall()
+    by_id = {row[0]: row for row in rows}
+    return [by_id[entry_id] for (entry_id,) in ranked if entry_id in by_id]
 
-    def score(row):
-        key, title, body = row[2], row[3].lower(), row[4].lower()
-        return sum(
-            3 * (term in title) + 2 * (term in key) + 1 * (term in body) for term in terms
-        )
 
-    scored = [(score(row), row) for row in rows]
-    scored.sort(key=lambda pair: pair[0], reverse=True)
-    return [row for points, row in scored if points]
+def _match_expression(query):
+    """Turn a query into FTS5 syntax: any of its words, each one quoted so that it is only text."""
+    # A quote or a NUL would end the quoted text early, and SQLite cannot take a lone surrogate.
+    text = query.encode("utf-8", "ignore").decode("utf-8")
+    words = re.sub(r'["\0]', " ", text).lower().split()
+    terms = []
+    for word in dict.fromkeys(word.strip(PUNCTUATION) for word in words):
+        if len(word) < 2 or word in STOPWORDS:
+            continue
+        terms.append(f'"{word}"')
+        if len(word) >= MIN_PREFIX and word not in NEGATIONS:
+            # Also the beginning of a longer word. An exact word matches twice and scores higher.
+            terms.append(f'"{word}"*')
+    return " OR ".join(terms)
 
 
 def _index_line(row, now):

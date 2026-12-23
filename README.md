@@ -222,7 +222,9 @@ needs 3.11.
 > labels notes and records where they came from; it can't make an agent ignore them.
 
 - **Nothing is automatic.** If an agent does not call `remember`, nothing is saved.
-- **Search is by keyword.** A note worded differently from your query is missed.
+- **Search is by keyword.** It matches whole words and the beginnings of words, and ignores common
+  words such as "the" and "what". It knows no synonyms, so a note that says Postgres is missed by a
+  query for database.
 - **The index hides things.** Past fifteen lines, other notes drop off. `active_total` shows how many
   there are.
 - **One machine.** There is no sync, and copying the database between machines can corrupt it.
