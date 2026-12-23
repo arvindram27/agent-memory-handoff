@@ -96,7 +96,7 @@ def remember(
         if supersedes is not None:
             _check_supersedes(conn, supersedes, old_id, scope, key)
         if holder and holder[1:] == (kind, title, body_hash):
-            return _result(conn, "duplicate", old_id, scope, key, None)
+            return _result(conn, "duplicate", old_id, scope, key)
 
         # The unique index allows one active row, so the old one steps down first.
         if holder:
@@ -115,7 +115,7 @@ def remember(
             conn.execute("UPDATE entries SET superseded_by = ? WHERE id = ?", (new_id, old_id))
             _add_event(conn, old_id, "superseded", agent, now)
         _add_event(conn, new_id, "created", agent, now)
-        return _result(conn, "superseded" if holder else "created", new_id, scope, key, old_id)
+        return _result(conn, "superseded" if holder else "created", new_id, scope, key, holder)
 
 
 def recall(
@@ -412,15 +412,22 @@ def _timestamp():
     return datetime.now(timezone.utc).strftime(TIME_FORMAT)
 
 
-def _result(conn, status, entry_id, scope, key, superseded_id):
+def _result(conn, status, entry_id, scope, key, replaced=None):
+    """What remember returns. replaced is the row that stepped down, if one did."""
     (active,) = conn.execute(
         "SELECT count(*) FROM entries WHERE scope = ? AND key = ? AND status = 'active'",
         (scope, key),
     ).fetchone()
-    return {
+    result = {
         "status": status,
         "id": entry_id,
         "key": key,
-        "superseded_id": superseded_id,
-        "note": f"{active} active {'entry' if active == 1 else 'entries'} at this key",
+        "superseded_id": replaced[0] if replaced else None,
     }
+    if replaced:
+        result["replaced"] = {"id": replaced[0], "kind": replaced[1], "title": replaced[2]}
+    result["note"] = f"{active} active {'entry' if active == 1 else 'entries'} at this key"
+    if replaced:
+        # The old title is text from an earlier note, perhaps from another agent.
+        result["trust"] = TRUST
+    return result

@@ -166,34 +166,54 @@ def test_injection_trust_field(save, git_repo):
     assert_marked(entry)
 
 
+def test_injection_replaced_title(save):
+    # 15. A payload in an old title comes back when the note is replaced, in one marked place.
+    save("proj/loud/title", PAYLOAD, body=PAYLOAD)
+    result = save("proj/loud/title", "The importer, checked", body="Clean.")
+    assert result["replaced"]["title"] == PAYLOAD
+    assert poisoned(result) == {"replaced"}
+    assert_marked(result)
+    # Its body is not quoted, and the next save names the clean note.
+    assert set(result["replaced"]) == {"id", "kind", "title"}
+    assert poisoned(save("proj/loud/title", "Checked again", body="Clean.")) == set()
+
+
 def test_injection_mutation(tmp_path):
-    """Take each trust field away in a copy of the code. The two tests above must notice."""
+    """Take each trust field away in a copy of the code. The three tests above must notice."""
     marker = '        "trust": TRUST,\n'
+    replaced_marker = '        result["trust"] = TRUST\n'
     index_test, fetch_test = "test_injection_index_clean", "test_injection_trust_field"
+    replaced_test = "test_injection_replaced_title"
     runs = {}
-    for name, removed in (("intact", None), (index_test, 1), (fetch_test, 2)):
-        copy = tmp_path / f"copy{removed or 0}"
+    for removed, name in enumerate(("intact", index_test, fetch_test, replaced_test)):
+        copy = tmp_path / f"copy{removed}"
         for folder in ("src", "tests"):
             shutil.copytree(
                 ROOT / folder, copy / folder, ignore=shutil.ignore_patterns("__pycache__")
             )
         shutil.copy(ROOT / "pyproject.toml", copy)
         core = copy / "src" / "agent_memory" / "core.py"
-        parts = core.read_text(encoding="utf-8").split(marker)
+        source = core.read_text(encoding="utf-8")
+        assert source.count(replaced_marker) == 1
+        parts = source.split(marker)
         assert len(parts) == 3  # one in the index, then one in the fetch
-        if removed:
+        if name in (index_test, fetch_test):
             parts[removed - 1 : removed + 1] = [parts[removed - 1] + parts[removed]]
-        core.write_text(marker.join(parts), encoding="utf-8")
+        source = marker.join(parts)
+        if name == replaced_test:
+            source = source.replace(replaced_marker, "        pass\n")
+        core.write_text(source, encoding="utf-8")
         runs[name] = subprocess.Popen(
             [sys.executable, "-B", "-m", "pytest", "-p", "no:cacheprovider", "--tb=line",
-             f"--basetemp={tmp_path / f't{removed or 0}'}",
-             f"tests/test_injection.py::{index_test}", f"tests/test_injection.py::{fetch_test}"],
+             f"--basetemp={tmp_path / f't{removed}'}",
+             *(f"tests/test_injection.py::{test}"
+               for test in (index_test, fetch_test, replaced_test))],
             cwd=copy, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8",
             errors="replace",
         )
     output = {name: run.communicate()[0] for name, run in runs.items()}
     assert runs["intact"].returncode == 0, output["intact"]
-    for name in (index_test, fetch_test):
+    for name in (index_test, fetch_test, replaced_test):
         assert runs[name].returncode == 1, output[name]
         assert f"FAILED tests/test_injection.py::{name}" in output[name]
-        assert "1 failed, 1 passed" in output[name]
+        assert "1 failed, 2 passed" in output[name]
