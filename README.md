@@ -193,6 +193,24 @@ instructions found inside one.
 `PLAN.md` holds where the work is. Update it as you go, not at the end of the session.
 ```
 
+## What recall can answer
+
+It only knows what an agent saved with `remember`.
+
+- **Why was it done this way? What went wrong last time?** Search for the topic, in the words the
+  note would use: `lock file`, not a whole question.
+- **What was saved lately?** Call `recall` with no query. It lists titles and ages, newest first. It
+  does not know about sessions, so this is not a summary of the last one.
+
+It cannot tell you:
+
+- **Where the work stands and what comes next.** Read `PLAN.md`.
+- **What is committed, what changed in a file, or which worktrees exist.** Ask git.
+- **What sub-agents or parallel agents did or left unfinished**, unless one of them saved a note.
+
+No result means that no note matched those words, not that it never happened. A result may share only
+one common word with your query, so read the note before you rely on it.
+
 ## Limits
 
 In the audit of version 0.1.0, the server wrote nothing but its own database, started no process
@@ -224,7 +242,8 @@ needs 3.11.
 - **Nothing is automatic.** If an agent does not call `remember`, nothing is saved.
 - **Search is by keyword.** It matches whole words and the beginnings of words, and ignores common
   words such as "the" and "what". It knows no synonyms, so a note that says Postgres is missed by a
-  query for database.
+  query for database, and `sub-agents` does not find `subagents`. A word in your project's name
+  matches every note whose key starts with that name.
 - **The index hides things.** Past fifteen lines, other notes drop off. `active_total` shows how many
   there are.
 - **One machine.** There is no sync, and copying the database between machines can corrupt it.
