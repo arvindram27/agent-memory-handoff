@@ -7,13 +7,13 @@ memory store for coding agents. It is local, stdio only, and makes no network ca
 1. Check that uvx exists: `uvx --version`. If it does not, install uv with
    `winget install --id=astral-sh.uv -e` on Windows, or the install script from astral.sh.
    Then open a new terminal.
-2. Run `uvx --from agent-memory-handoff==0.1.0 agent-memory install`.
+2. Run `uvx --from agent-memory-handoff==0.1.1 agent-memory install`.
    Add `--dry-run` to see the changes without making them.
    **If a script starts OpenCode, read this.** OpenCode trusts the `PWD` environment variable over
    the folder it is really in. A script that changes folder and leaves the old `PWD` sends notes to
    the wrong project with no error. Pass `--dir <project folder>` to `opencode run`, or clear `PWD`
    before starting OpenCode.
-3. Run `uvx --from agent-memory-handoff==0.1.0 agent-memory doctor` and check that each client you use
+3. Run `uvx --from agent-memory-handoff==0.1.1 agent-memory doctor` and check that each client you use
    shows the entry as present.
 4. Tell the user to quit and reopen the clients, because they read their config at startup.
 5. Report the doctor output to the user.

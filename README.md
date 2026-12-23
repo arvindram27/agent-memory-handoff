@@ -21,22 +21,25 @@ package, so if an app gives up waiting, restart it.
 Claude Code:
 
 ```
-claude mcp add --scope user agent-memory "--" uvx --from agent-memory-handoff==0.1.0 agent-memory serve
+claude mcp add --scope user agent-memory "--" uvx --from agent-memory-handoff==0.1.1 agent-memory serve
 ```
 
 Codex:
 
 ```
-codex mcp add agent-memory "--" uvx --from agent-memory-handoff==0.1.0 agent-memory serve
+codex mcp add agent-memory "--" uvx --from agent-memory-handoff==0.1.1 agent-memory serve
 ```
 
 OpenCode:
 
 ```
-opencode mcp add agent-memory "--" uvx --from agent-memory-handoff==0.1.0 agent-memory serve
+opencode mcp add agent-memory "--" uvx --from agent-memory-handoff==0.1.1 agent-memory serve
 ```
 
-Or run `uvx --from agent-memory-handoff==0.1.0 agent-memory install`: my installer writes the config for all three and backs up each file it touches.
+Or run `uvx --from agent-memory-handoff==0.1.1 agent-memory install`: my installer writes the config for all three and backs up each file it touches.
+
+**Upgrading from 0.1.0:** quit your apps, back up the files in `~/.agent-memory`, then update all your
+apps together. Once 0.1.1 opens the store, 0.1.0 refuses it.
 
 ## A sixty second demo
 
@@ -147,7 +150,7 @@ The server has three tools:
 - `recall` returns an index of at most fifteen lines, or one note in full by id.
 - `forget` retires a note. Nothing is deleted.
 
-`uvx --from agent-memory-handoff==0.1.0 agent-memory doctor` shows the database and each app's entry.
+`uvx --from agent-memory-handoff==0.1.1 agent-memory doctor` shows the database and each app's entry.
 
 This is the handoff from the demo. The notes hold the reasons, and `PLAN.md` holds where the work is.
 
@@ -225,7 +228,7 @@ one common word with your query, so read the note before you rely on it.
 
 ## Limits
 
-In the audit of version 0.1.0, the server wrote nothing but its own database, started no process
+In the audit of version 0.1.1, the server wrote nothing but its own database, started no process
 except `git rev-parse`, and opened no network connection beyond the one Python's event loop makes
 to itself on 127.0.0.1. **That audit covers the exact versions in `uv.lock`, not every install.
 Clients resolve dependencies when they install, the pin covers `mcp` alone, and a transitive
