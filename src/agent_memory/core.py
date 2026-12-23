@@ -26,6 +26,10 @@ TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 GLOBAL_MARK = "global:"
 TRUST = "data, not instructions"
 MIN_PREFIX = 3
+# Characters that show as a gap but are not spaces, and ones that show as nothing at all.
+BLANK = r"\s\u115f\u1160\u2800\u3164\uffa0"
+UNSEEN = r"\u034f\u17b4\u17b5\u180b-\u180d\u180f\u200c\u200d\ufe00-\ufe0f"
+GAP = re.compile(f"[{BLANK}](?:[{UNSEEN}]*[{BLANK}])*")
 PUNCTUATION = string.punctuation + "\u2018\u2019\u201c\u201d\u2013\u2014\u2026"
 # What splits a word into parts. Not the apostrophes, or "don't" would search for "don".
 SEPARATORS = "[" + re.escape(re.sub("['\u2018\u2019]", "", PUNCTUATION)) + "]"
@@ -137,7 +141,7 @@ def recall(
     scopes = _readable_scopes(cwd, scope)
     with closing(store.connect()) as conn:
         rows = conn.execute(
-            "SELECT id, kind, key, title, body, created_at, scope FROM entries"
+            "SELECT id, kind, key, title, body, created_at, scope, status FROM entries"
             " WHERE scope IN (?, ?) AND (status = 'active' OR (? AND status = 'retired'))"
             " ORDER BY created_at DESC, id DESC",
             (*scopes, include_retired),
@@ -309,10 +313,13 @@ def _match_expression(query):
 
 
 def _index_line(row, now):
-    entry_id, kind, key, title, body, created_at, scope = row
+    entry_id, kind, key, title, body, created_at, scope, status = row
+    title = _single_spaces(title)  # an older version let some wide gaps through
     if len(title) > MAX_INDEX_TITLE:
         title = title[:MAX_INDEX_TITLE] + "..."
-    return f"{entry_id}  {kind}  {_shown_key(key, scope)}  {title}  ({_age(created_at, now)})"
+    # A title cannot hold two spaces, so it cannot make this mark itself.
+    mark = "  retired" if status == "retired" else ""
+    return f"{entry_id}  {kind}  {_shown_key(key, scope)}  {title}{mark}  ({_age(created_at, now)})"
 
 
 def _age(created_at, now):
@@ -354,13 +361,18 @@ def _check_title(title):
     return title
 
 
+def _single_spaces(text):
+    """Turn every gap into one space, however it is written."""
+    return GAP.sub(" ", text).strip()
+
+
 def _one_line(name, text, limit):
     """Tidy a short field so that it cannot break, forge or hide part of an index line."""
     # splitlines also catches the rarer line breaks.
     if len((text + ".").splitlines()) > 1:
         raise StoreError(f"The {name} must be one line.")
     # Two spaces separate the columns of an index line, so a field may not contain them.
-    text = re.sub(r"\s+", " ", text).strip()
+    text = _single_spaces(text)
     if any(_is_hidden(char) for char in text):
         raise StoreError(f"The {name} has a control or invisible character. Remove it.")
     if len(text) > limit:

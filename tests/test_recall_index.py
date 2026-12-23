@@ -187,6 +187,35 @@ def test_retired_excluded(add, git_repo):
     assert sorted(everything) == [current, retired] and superseded not in everything
 
 
+def test_retired_marked(add, git_repo):
+    active = add("proj/a/one", "Old retired")  # a title that ends in the word
+    retired = add("proj/a/two", "Old gotcha", kind="gotcha")
+    execute("UPDATE entries SET status = 'retired' WHERE id = ?", retired)
+    result = recall(git_repo, include_retired=True)
+    assert result["lines"] == [
+        f"{retired}  gotcha  proj/a/two  Old gotcha  retired  (0m)",
+        f"{active}  decision  proj/a/one  Old retired  (0m)",
+    ]
+    assert result["active_total"] == 1
+
+
+# A gap wider than one space, as it looks on screen: spaces, blanks that are not spaces, and
+# invisible characters between two spaces.
+GAPS = ("  ", "\t", " \t ", "\u00a0\u00a0", "\u3000", "\u2800\u2800", "\u3164", "\uffa0 ", "\u115f\u1160",
+        " \u200d ", " \u200c ", " \ufe0f ", " \u034f \u180b ")
+
+
+@pytest.mark.parametrize("gap", GAPS, ids=ascii)
+def test_title_cannot_fake_retired(add, git_repo, gap):
+    saved = add("proj/a/one", f"Old gotcha{gap}retired")
+    line = f"{saved}  decision  proj/a/one  Old gotcha retired  (0m)"
+    assert recall(git_repo)["lines"] == [line]
+    assert recall(git_repo, id=saved)["title"] == "Old gotcha retired"
+    # A title that an older version saved, or that something else wrote.
+    execute("UPDATE entries SET title = ? WHERE id = ?", f"Old gotcha{gap}retired", saved)
+    assert recall(git_repo)["lines"] == [line]
+
+
 def test_empty_store(git_repo):
     result = recall(git_repo)
     assert (result["lines"], result["count"]) == ([], 0)
