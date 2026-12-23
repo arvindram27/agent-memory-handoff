@@ -233,6 +233,14 @@ Project scope comes from the folder the client starts the server in. OpenCode 1.
 leaves the old `PWD` sends notes to the wrong project with no error. Pass `--dir <project folder>`
 to `opencode run`, or clear `PWD` first.
 
+**Renaming or moving the project folder hides its notes.** The scope is a hash of the git folder's
+path, so a new path looks like a new project, and so does a second clone. Nothing is deleted. Rename
+the folder back and the notes return, or pass the old scope to `recall`, such as
+`scope: "project:4f2a9c1b7e30"`. There is no `relink` command yet.
+
+`recall` prints the scope it used, so copy it into your handoff note before you move or clone the
+project.
+
 Outside a project folder the tool refuses rather than guessing which project a note belongs to.
 
 The installer and `doctor` look only at the `agent-memory` entry, so a provider or server left in a

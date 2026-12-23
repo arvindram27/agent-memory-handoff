@@ -214,6 +214,37 @@ def test_scope_isolation(add, git_repo, tmp_path):
     assert ids(recall(tmp_path, scope=result["scope"])) == [mine]
 
 
+def test_renamed_folder(add, git_repo):
+    """README, Limits: a rename hides the notes, and there are two ways back to them."""
+    note = add("proj/a/one")
+    old_scope = recall(git_repo)["scope"]
+    renamed = git_repo.rename(git_repo.with_name("renamed"))
+    result = recall(renamed)
+    assert (result["lines"], result["active_total"]) == ([], 0)
+    assert result["scope"] != old_scope
+    assert ids(recall(renamed, scope=old_scope)) == [note]
+    renamed.rename(git_repo)
+    assert ids(recall(git_repo)) == [note]
+
+
+def test_second_clone(add, git_repo, tmp_path):
+    """README, Limits: a clone is a new project until it is given the old scope."""
+    note = add("proj/a/one", "Dedup on hash", body="Why we hash.")
+    old_scope = recall(git_repo)["scope"]
+    clone = tmp_path / "clone"
+    subprocess.run(["git", "clone", str(git_repo), str(clone)], check=True, capture_output=True)
+    result = recall(clone)
+    assert (result["lines"], result["active_total"]) == ([], 0)
+    assert result["scope"] != old_scope
+    assert recall(clone, query="dedup")["lines"] == []
+    # With the old scope, the index, a search and a single note all work from the clone.
+    assert ids(recall(clone, scope=old_scope)) == [note]
+    assert ids(recall(clone, scope=old_scope, query="dedup")) == [note]
+    assert recall(clone, scope=old_scope, id=note)["body"] == "Why we hash."
+    # The first folder is not affected.
+    assert ids(recall(git_repo)) == [note]
+
+
 def test_title_truncation(add, git_repo):
     add("proj/a/long", "x" * 73, age={"days": 1})
     add("proj/a/exact", "y" * 72, age={"days": 2})
