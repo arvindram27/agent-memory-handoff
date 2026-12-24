@@ -50,7 +50,8 @@ for all three and backs up every file it touches.
 
 **Upgrading from 0.1.0:** quit your apps and back up the files in `~/.agent-memory`. 0.1.0 allowed one
 active note per key per kind, so an upgrade keeps only the newest note at each key active and retires
-the rest. Nothing is deleted.
+the rest. Nothing is deleted. Update every app together. 0.1.0 refuses a store a newer
+version has opened.
 
 ## A sixty second demo
 
