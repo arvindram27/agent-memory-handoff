@@ -305,8 +305,8 @@ needs 3.11.
 - **Not a security boundary.** Anything running as you can read the database, so keep secrets out.
 - On Windows the tool sets no permissions, so who can read the database depends on the folder it is in.
 - **macOS:** the job runs on demand rather than on every push, because those machines are scarce.
-  Trigger it from the Actions tab. Until 0.2.0 it failed on a test-side false positive, so 0.2.0 is
-  the first version where it should pass. Linux and Windows are proven.
+  Trigger it from the Actions tab. It passes on 0.2.0, after failing until then on a test-side false
+  positive. Linux and Windows are proven.
 
 ## License
 
