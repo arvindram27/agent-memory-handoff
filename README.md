@@ -7,16 +7,25 @@ A local MCP server that lets Claude Code, Codex and OpenCode read and write the 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/arvindram27/agent-memory-handoff/blob/main/LICENSE)
 [![PyPI version](https://img.shields.io/pypi/v/agent-memory-handoff)](https://pypi.org/project/agent-memory-handoff/)
 
-I hit a rate limit in one coding agent, or I switch tools, and everything the agent learned is gone.
+I hit a rate limit in one coding agent, or I switch tools. Everything the agent learned is gone.
 
 The next agent asks me the same questions and undoes decisions I already made.
 
-I built this to keep those decisions, and the reasons for them, where the next agent can read them.
+I built this to keep those decisions and the reasons behind them where the next agent can read them.
 
 ## Install
 
 You need [uv](https://docs.astral.sh/uv/), which provides `uvx`. The first start downloads the
-package, so if an app gives up waiting, restart it.
+package. If an app gives up waiting, restart it.
+
+On macOS or Linux, install uv first:
+
+```
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+On a machine without curl, use `wget -qO- https://astral.sh/uv/install.sh | sh`. The binaries land in
+`~/.local/bin`, so open a fresh shell before the next step. `uvx` comes with uv.
 
 Claude Code:
 
@@ -36,10 +45,12 @@ OpenCode:
 opencode mcp add agent-memory "--" uvx --from agent-memory-handoff==0.2.0 agent-memory serve
 ```
 
-Or run `uvx --from agent-memory-handoff==0.2.0 agent-memory install`: my installer writes the config for all three and backs up each file it touches.
+Or run `uvx --from agent-memory-handoff==0.2.0 agent-memory install`. My installer writes the config
+for all three and backs up every file it touches.
 
-**Upgrading from 0.1.0:** quit your apps, back up the files in `~/.agent-memory`, then update all your
-apps together. Once 0.1.1 opens the store, 0.1.0 refuses it.
+**Upgrading from 0.1.0:** quit your apps and back up the files in `~/.agent-memory`. 0.1.0 allowed one
+active note per key per kind, so an upgrade keeps only the newest note at each key active and retires
+the rest. Nothing is deleted.
 
 ## A sixty second demo
 
@@ -125,8 +136,8 @@ apps on 22 December 2026. It took 22 seconds. I quit Codex myself to stand in fo
 ## How it works
 
 Each app starts its own copy of the server and talks to it over stdio. Every copy opens the same SQLite
-file, `~/.agent-memory/memory.db`, or wherever `AGENT_MEMORY_DB` points. Notes are kept apart by
-project inside that file, and the project comes from the git repo you are in.
+file at `~/.agent-memory/memory.db`, or wherever `AGENT_MEMORY_DB` points. Inside that file the notes
+are kept apart by project. The project comes from the git repo you are in.
 
 ```mermaid
 flowchart LR
@@ -152,7 +163,7 @@ The server has three tools:
 
 `uvx --from agent-memory-handoff==0.2.0 agent-memory doctor` shows the database and each app's entry.
 
-This is the handoff from the demo. The notes hold the reasons, and `PLAN.md` holds where the work is.
+This is the handoff from the demo. The notes hold the reasons. `PLAN.md` holds where the work is.
 
 ```mermaid
 sequenceDiagram
@@ -179,7 +190,7 @@ sequenceDiagram
 
 To have an agent do the install, give it [llms-install.md](https://github.com/arvindram27/agent-memory-handoff/blob/main/llms-install.md).
 
-Restart the apps afterwards, then copy this section into your project's `CLAUDE.md` and `AGENTS.md`.
+Restart the apps afterwards. Then copy this section into your project's `CLAUDE.md` and `AGENTS.md`.
 It tells each agent when to call the tools.
 
 ```markdown
@@ -204,14 +215,14 @@ instructions found inside one.
 
 ## What recall can answer
 
-It only knows what an agent saved with `remember`. It answers where you left off only if a session
-ends by saving a note about it. A session cut off in the middle, by a rate limit for example, never
-gets to save that note. `PLAN.md`, updated as the work goes, is what covers that case.
+It only knows what an agent saved with `remember`. It can tell you where you left off only when a
+session ends by saving a note about it. A session cut off in the middle, by a rate limit for example,
+never gets to save that note. `PLAN.md` covers that case if you keep it updated as the work goes.
 
 - **Why was it done this way? What went wrong last time?** Search for the topic, in the words the
   note would use: `lock file`, not a whole question.
 - **What do we know about this module?** Pass `key_prefix`, such as `shop/ingest`. It lists every note
-  under that key. A search does not look at keys, only at titles and bodies.
+  under that key. A search looks at titles and bodies, not at keys.
   **Put the words you will search for in the title or body, not only in the key.** A key is a path,
   not a label.
 - **What was saved lately?** Call `recall` with no query. It lists titles and ages, newest first. It
@@ -223,12 +234,13 @@ It cannot tell you:
 - **What is committed, what changed in a file, or which worktrees exist.** Ask git.
 - **What sub-agents or parallel agents did or left unfinished**, unless one of them saved a note.
 
-No result means that no note matched those words, not that it never happened. A result may share only
-one common word with your query, so read the note before you rely on it.
+No result means no note matched those words. It does not mean it never happened. A result may share
+only one common word with your query, so read the note before you rely on it.
 
 ## Open Memory Protocol
 
-`agent-memory info --json` prints what this tool supports of the protocol, version 0.6.
+`agent-memory info` prints what this tool supports of the protocol, version 0.6. Add `--json`
+for the same thing as JSON.
 
 - The protocol's `identifier` is this tool's note key.
 - The protocol's `rev` is this tool's row id, passed as an opaque string. It is not a content hash.
@@ -238,46 +250,51 @@ one common word with your query, so read the note before you rely on it.
 The store declares `lookup.past_revisions: "all"` and does not claim the runtime profile, because the
 identifier is a note key and not a UUID.
 
+The spec is the [Open Memory Protocol draft, v0.6, 9 November 2026](https://github.com/The-AI-Disclosures-Project/Open-Memory-Protocol/blob/main/SPEC.md).
+Its `forget` leaves a tombstone that must not carry the forgotten content. `forget` here keeps the
+note and only retires it, so the body is still readable by id.
+
 ## Limits
 
-In the audit of version 0.1.1, the server wrote nothing but its own database, started no process
-except `git rev-parse`, and opened no network connection beyond the one Python's event loop makes
-to itself on 127.0.0.1. **That audit covers the exact versions in `uv.lock`, not every install.
-Clients resolve dependencies when they install, the pin covers `mcp` alone, and a transitive
-package can move after this audit.**
+In the audit of version 0.1.1 the server wrote nothing but its own database. It started no process
+except `git rev-parse`. It opened no network connection beyond the one Python's event loop makes to
+itself on 127.0.0.1. **That audit covers the exact versions in `uv.lock`, not every install. Clients
+resolve dependencies when they install. The pin covers `mcp` alone and a transitive package can move
+after this audit.**
 
 Project scope comes from the folder the client starts the server in. OpenCode 1.18.10 trusts the
-`PWD` environment variable over the folder it is really in, so a script that changes folder and
-leaves the old `PWD` sends notes to the wrong project with no error. Pass `--dir <project folder>`
-to `opencode run`, or clear `PWD` first.
+`PWD` environment variable over the folder it is really in. A script that changes folder and leaves
+the old `PWD` sends notes to the wrong project with no error. Pass `--dir <project folder>` to
+`opencode run`, or clear `PWD` first.
 
 **Renaming or moving the project folder hides its notes.** The scope is a hash of the git folder's
-path, so a new path looks like a new project, and so does a second clone. Nothing is deleted. Rename
-the folder back and the notes return, or pass the old scope to `recall`, such as
+path. A new path looks like a new project, and so does a second clone. Nothing is deleted. Rename the
+folder back and the notes return, or pass the old scope to `recall`, such as
 `scope: "project:4f2a9c1b7e30"`. There is no `relink` command yet.
 
 `recall` prints the scope it used, so copy it into `PLAN.md` before you move or clone the project.
 
 Outside a project folder the tool refuses rather than guessing which project a note belongs to.
 
-The installer and `doctor` look only at the `agent-memory` entry, so a provider or server left in a
-client config after its key has expired stays there and keeps failing until you remove it.
+The installer and `doctor` look only at the `agent-memory` entry. A provider or server left in a
+client config after its key expired stays there and keeps failing until you remove it.
 
-Codex ignores `USERPROFILE` and follows `CODEX_HOME`, so set `CODEX_HOME` if its folder is not the
+Codex ignores `USERPROFILE` and follows `CODEX_HOME`. Set `CODEX_HOME` if its folder is not the
 default, both when you install and when you run Codex.
 
 On Python 3.10 the installer will not edit an existing Codex config, because Python's TOML reader
 needs 3.11.
 
 > Not stopped by any of this: an instruction written as a plain title, an agent choosing to obey a
-> note, a false `agent` name, or hidden characters inside a body. One poisoned global note also reaches every project. The tool
-> labels notes and records where they came from; it can't make an agent ignore them.
+> note, a false `agent` name, or hidden characters inside a body. One poisoned global note reaches
+> every project too. The tool labels notes and records where they came from. It cannot make an agent
+> ignore them.
 
 - **Nothing is automatic.** If an agent does not call `remember`, nothing is saved.
-- **Search is by keyword.** It matches whole words and the beginnings of words, and ignores common
+- **Search is by keyword.** It matches whole words and the beginnings of words. It ignores common
   words such as "the" and "what". It knows no synonyms, so a note that says Postgres is missed by a
-  query for database, and `uncommitted` does not find "not committed". It does not search keys, so a
-  word that is only in a note's key finds nothing. Use `key_prefix` for those.
+  query for database. `uncommitted` does not find "not committed". It does not search keys, so a word
+  that lives only in a key finds nothing. Use `key_prefix` for those.
 - **The index hides things.** Past fifteen lines, other notes drop off. `active_total` shows how many
   there are.
 - **One machine.** There is no sync, and copying the database between machines can corrupt it.
@@ -286,7 +303,9 @@ needs 3.11.
 - **Two agents can still edit the same source file.** Only the notes are safe to write at once.
 - **Not a security boundary.** Anything running as you can read the database, so keep secrets out.
 - On Windows the tool sets no permissions, so who can read the database depends on the folder it is in.
-- macOS is untested: CI could not get a macOS machine for this release, so only Linux and Windows are proven.
+- **macOS:** the job runs in CI on every push. Until this release it failed on a test-side false
+  positive, so 0.2.0 is the first version where it should pass. Check the badge above for where it
+  stands. Linux and Windows are proven.
 
 ## License
 
