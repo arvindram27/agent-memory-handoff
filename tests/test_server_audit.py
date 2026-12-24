@@ -19,6 +19,7 @@ from test_safety import CHANGES, GIT, SHELL, SOURCE, WRITE, own_chmod, real
 # The console and command line helpers that a dependency loads at import. None is Python opening
 # itself, which "import ctypes" does on Linux and macOS. It loads nothing new.
 REVIEWED_LIBRARIES = {None, "kernel32", "shell32"}
+MACOS_VERSION = "/System/Library/CoreServices/SystemVersion.plist"
 TOOL_CALLS = 4
 
 RECORDER = """
@@ -94,6 +95,10 @@ def violations(events, calls_from, roots, db):
         elif name == "open":
             path, _, flags = args
             if isinstance(path, int) or path == os.devnull:
+                continue
+            # zoneinfo imports sysconfig, and on darwin _init_posix calls
+            # _osx_support._get_system_version, which opens this plist to read the OS version.
+            if sys.platform == "darwin" and path == MACOS_VERSION and not (flags or 0) & WRITE:
                 continue
             if (flags or 0) & WRITE or not real(path).startswith(readable):
                 found.append(f"open {path}")
