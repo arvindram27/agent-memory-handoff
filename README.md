@@ -21,22 +21,22 @@ package, so if an app gives up waiting, restart it.
 Claude Code:
 
 ```
-claude mcp add --scope user agent-memory "--" uvx --from agent-memory-handoff==0.1.1 agent-memory serve
+claude mcp add --scope user agent-memory "--" uvx --from agent-memory-handoff==0.2.0 agent-memory serve
 ```
 
 Codex:
 
 ```
-codex mcp add agent-memory "--" uvx --from agent-memory-handoff==0.1.1 agent-memory serve
+codex mcp add agent-memory "--" uvx --from agent-memory-handoff==0.2.0 agent-memory serve
 ```
 
 OpenCode:
 
 ```
-opencode mcp add agent-memory "--" uvx --from agent-memory-handoff==0.1.1 agent-memory serve
+opencode mcp add agent-memory "--" uvx --from agent-memory-handoff==0.2.0 agent-memory serve
 ```
 
-Or run `uvx --from agent-memory-handoff==0.1.1 agent-memory install`: my installer writes the config for all three and backs up each file it touches.
+Or run `uvx --from agent-memory-handoff==0.2.0 agent-memory install`: my installer writes the config for all three and backs up each file it touches.
 
 **Upgrading from 0.1.0:** quit your apps, back up the files in `~/.agent-memory`, then update all your
 apps together. Once 0.1.1 opens the store, 0.1.0 refuses it.
@@ -150,7 +150,7 @@ The server has three tools:
 - `recall` returns an index of at most fifteen lines, or one note in full by id.
 - `forget` retires a note. Nothing is deleted.
 
-`uvx --from agent-memory-handoff==0.1.1 agent-memory doctor` shows the database and each app's entry.
+`uvx --from agent-memory-handoff==0.2.0 agent-memory doctor` shows the database and each app's entry.
 
 This is the handoff from the demo. The notes hold the reasons, and `PLAN.md` holds where the work is.
 

@@ -4,13 +4,29 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agent-memory-handoff"
-version = "0.1.1"
+version = "0.2.0"
 description = "A local MCP server that gives coding agents a shared memory store."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = ["mcp==2.3.0"]
+keywords = ["mcp", "agent-memory", "agents", "claude-code", "codex", "opencode", "sqlite"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Software Development",
+]
+
+[project.urls]
+Homepage = "https://github.com/arvindram27/agent-memory-handoff"
+Repository = "https://github.com/arvindram27/agent-memory-handoff"
+Issues = "https://github.com/arvindram27/agent-memory-handoff/issues"
 
 [dependency-groups]
 dev = [
