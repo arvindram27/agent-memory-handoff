@@ -33,7 +33,7 @@ def main(argv=None):
     installer = commands.add_parser("install", help="add the server to the three clients")
     installer.add_argument("--dry-run", action="store_true", help="show the changes, write nothing")
     info = commands.add_parser("info", help="show the Open Memory Protocol capabilities")
-    info.add_argument("--json", action="store_true", required=True, help="print them as JSON")
+    info.add_argument("--json", action="store_true", help="print them as JSON")
     args = parser.parse_args(argv)
     if args.command in ("doctor", "install"):
         # A path the console cannot show must not stop either of them, and a preview keeps the
@@ -44,11 +44,25 @@ def main(argv=None):
     if args.command == "doctor":
         return doctor()
     if args.command == "info":
-        print(json.dumps(CAPABILITIES, indent=2))
+        print(json.dumps(CAPABILITIES, indent=2) if args.json else _capabilities_text())
         return 0
     from agent_memory.server import build_server  # slow to import, and doctor does not need it
 
     build_server().run()
+
+
+def _capabilities_text():
+    runtime = CAPABILITIES["runtime"]
+    calls = runtime["calls"]
+    return "\n".join(
+        [
+            f"protocol version {CAPABILITIES['protocol_version']}",
+            f"calls supported: {', '.join(name for name in calls if calls[name])}",
+            f"calls not supported: {', '.join(name for name in calls if not calls[name])}",
+            f"lookup.past_revisions: {runtime['lookup']['past_revisions']}",
+            "This is a declaration, not a conformance claim.",
+        ]
+    )
 
 
 def doctor():

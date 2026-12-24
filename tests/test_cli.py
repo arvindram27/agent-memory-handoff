@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import sqlite3
@@ -52,3 +53,15 @@ def test_doctor_store(tmp_path, monkeypatch):
         conn.commit()
     code, _, errors = doctor()
     assert code == 1 and errors.startswith("problem: The memory store has schema version 4")
+
+
+def test_info_text():
+    result = subprocess.run([COMMAND, "info"], capture_output=True, text=True)
+    assert result.returncode == 0
+    assert "protocol version 0.6" in result.stdout
+
+
+def test_info_json():
+    result = subprocess.run([COMMAND, "info", "--json"], capture_output=True, text=True)
+    assert result.returncode == 0
+    assert json.loads(result.stdout)["protocol_version"] == "0.6"
